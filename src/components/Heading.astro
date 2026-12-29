@@ -1,0 +1,14 @@
+---
+import Icon from "@components/Icon.astro"
+
+// Section heading: icon, title, a line across, and an optional link to the full list
+type Props = { icon: string; title: string; href?: string; more?: string }
+const { icon, title, href, more } = Astro.props
+---
+
+<div class="heading">
+  <span class="badge"><Icon name={icon} /></span>
+  <h2>{title}</h2>
+  <span class="rule"></span>
+  {href && <a class="tool" href={href}>{more}<Icon name="arrow" /></a>}
+</div>

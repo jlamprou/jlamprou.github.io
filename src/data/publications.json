@@ -1,0 +1,106 @@
+{
+  "checked": "2026-12",
+  "items": [
+    {
+      "title": "BotArtist: Generic Approach for Bot Detection in Twitter via Semi-automatic Machine Learning Pipeline",
+      "authors": [
+        "Alexander Shevtsov",
+        "Despoina Antonakaki",
+        "Ioannis Lamprou",
+        "Polyvios Pratikakis",
+        "Sotiris Ioannidis"
+      ],
+      "venue": "Lecture Notes in Computer Science",
+      "year": 2026,
+      "date": "2026-02-03",
+      "citations": 10,
+      "abstract": "Twitter, as one of the most popular social networks, provides a platform for communication and online discourse. Unfortunately, it has also become a target for bots and fake accounts, resulting in the spread of false information and manipulation. This paper introduces a semi-automatic machine learning pipeline (SAMLP) designed to address the challenges associated with machine learning model development. Through this pipeline, we develop a comprehensive bot detection model named BotArtist, based on user profile features. SAMLP leverages nine distinct publicly available datasets to train the BotArtist model. To assess BotArtist's performance against current state-of-the-art solutions, we evaluate 35 existing Twitter bot detection methods, each utilizing a diverse range of features. Our comparative evaluation of BotArtist and these existing methods, conducted across nine public datasets under standardized conditions, reveals that the proposed model outperforms existing solutions by almost 10% in terms of F1-score, achieving an average score of 83.19% and 68.5% over specific and general approaches, respectively. As a result of this research, we provide one of the largest labeled Twitter bot datasets. The dataset contains extracted features combined with BotArtist predictions for 10,929,533 Twitter user profiles, collected via Twitter API during the 2022 Russo-Ukrainian War over a 16-month period. This dataset was created based on [Shevtsov et al., 2022a] where the original authors share anonymized tweets discussing the Russo-Ukrainian war, totaling 127,275,386 tweets. The combination of the existing textual dataset and the provided labeled bot and human profiles will enable future development of more advanced bot detection large language models in the post-Twitter API era.",
+      "paper": "https://doi.org/10.1007/978-3-032-13821-7_2",
+      "links": [
+        "https://doi.org/10.1007/978-3-032-13821-7_2",
+        "http://arxiv.org/abs/2306.00037"
+      ]
+    },
+    {
+      "title": "FLASH: A Framework for Federated Learning with Attribute Selection and Hyperparameter Optimization",
+      "authors": [
+        "Ioannis Christofilogiannis",
+        "Georgios Valavanis",
+        "Alexander Shevtsov",
+        "Ioannis Lamprou",
+        "Sotiris Ioannidis"
+      ],
+      "venue": "FLTA",
+      "year": 2025,
+      "date": "2025-10-14",
+      "citations": 0,
+      "abstract": "Federated Learning (FL) has emerged as a promising paradigm for training machine learning (ML) models on decentralized data while preserving user privacy. However, key ML optimization techniques, such as Feature Selection (FS) and Hyperparameter Optimization (HPO), are often overlooked in existing FL implementations. In this paper, we introduce FLASH, a novel framework that integrates established ML optimization methods into FL workflows. FLASH aims to reduce input data noise, enhance model accuracy, and lower model complexity. The framework enables conventional FS algorithms to work in a federated setting while maintaining the privacy of each client's data. Additionally, it supports federated HPO through collaborative parameter exploration and evaluation across clients. Experimental results demonstrate that incorporating model optimization and data noise reduction into FL can significantly improve model performance, while greatly reducing model parameter size. The FLASH source code will be publicly available upon acceptance of this paper.",
+      "paper": "https://doi.org/10.1109/flta67013.2025.11336571",
+      "links": [
+        "https://doi.org/10.1109/flta67013.2025.11336571",
+        "https://zenodo.org/records/18596175"
+      ]
+    },
+    {
+      "title": "White-Basilisk: A Hybrid Model for Code Vulnerability Detection",
+      "authors": [
+        "Ioannis Lamprou",
+        "Alexander Shevtsov",
+        "Ioannis Arapakis",
+        "Sotiris Ioannidis"
+      ],
+      "venue": "arXiv preprint",
+      "year": 2025,
+      "date": "2025-07-11",
+      "citations": 1,
+      "abstract": "The proliferation of software vulnerabilities presents a significant challenge to cybersecurity, necessitating more effective detection methodologies. We introduce White-Basilisk, a novel approach to vulnerability detection that demonstrates superior performance while challenging prevailing assumptions in AI model scaling. Utilizing an innovative architecture that integrates Mamba layers, linear self-attention, and a Mixture of Experts framework, White-Basilisk achieves state-of-the-art results in vulnerability detection tasks with a parameter count of only 200M. The model's capacity to process sequences of unprecedented length enables comprehensive analysis of extensive codebases in a single pass, surpassing the context limitations of current Large Language Models (LLMs). White-Basilisk exhibits robust performance on imbalanced, real-world datasets, while maintaining computational efficiency that facilitates deployment across diverse organizational scales. This research not only establishes new benchmarks in code security but also provides empirical evidence that compact, efficiently designed models can outperform larger counterparts in specialized tasks, potentially redefining optimization strategies in AI development for domain-specific applications.",
+      "paper": "https://arxiv.org/abs/2507.08540",
+      "links": [
+        "https://doi.org/10.26233/heallink.tuc.104535",
+        "https://arxiv.org/abs/2507.08540"
+      ]
+    },
+    {
+      "title": "Exploring Crisis-Driven Social Media Patterns: A Twitter Dataset of Usage During the Russo-Ukrainian War",
+      "authors": [
+        "Ioannis Lamprou",
+        "Alexander Shevtsov",
+        "Despoina Antonakaki",
+        "Polyvios Pratikakis",
+        "Sotiris Ioannidis"
+      ],
+      "venue": "Lecture Notes in Computer Science",
+      "year": 2025,
+      "date": "2025-01-24",
+      "citations": 5,
+      "abstract": "On 24 February 2022, Russia’s invasion of Ukraine, now known as the Russo-Ukrainian War, sparked extensive discussions on Online Social Networks (OSN). We initiate a data collection using the Twitter API to capture this dynamic environment. Next, we perform an analysis of the topics discussed and a detection of potential malicious activities. Our dataset consists of 127.2 million tweets originating from 10.9 million users. Given the dataset’s diverse linguistic composition and the absence of labeled data, we approach it as a zero-shot learning problem, employing various techniques that require no prior supervised training on the dataset.\n\nOur research covers several areas, including sentiment analysis capturing the public’s response to the distressing events of the war, topic analysis comparing narratives between social networks and traditional media, and examination of the correlation between message toxicity levels and Twitter suspensions. Furthermore, we explore the potential exploitation of social networks to acquire military-related information by belligerents, presenting a pipeline to classify such communications.\n\nThe findings of this study provide fresh insights into the role of social media during conflicts, with broad implications for policy, security, and information dissemination. Finally, due to the recent Twitter API changes, we share anonymized data for any further research purposes.",
+      "paper": "https://doi.org/10.1007/978-3-031-78541-2_5",
+      "links": [
+        "https://doi.org/10.1007/978-3-031-78541-2_5",
+        "https://doi.org/10.5281/zenodo.14711926",
+        "https://doi.org/10.5281/zenodo.14711927"
+      ]
+    },
+    {
+      "title": "Russo-Ukrainian War: Prediction and explanation of Twitter suspension",
+      "authors": [
+        "Alexander Shevtsov",
+        "Despoina Antonakaki",
+        "Ioannis Lamprou",
+        "Ioannis Kontogiorgakis",
+        "Polyvios Pratikakis",
+        "Sotiris Ioannidis"
+      ],
+      "venue": "ASONAM",
+      "year": 2023,
+      "date": "2023-11-06",
+      "citations": 6,
+      "abstract": "On 24 February 2022, Russia invaded Ukraine, starting what is now known as the Russo-Ukrainian War, initiating an online discourse on SNs. Twitter one of the most popular SNs, with an open and democratic character, enables a transparent discussion among its large user base. Unfortunately, this often leads to Twitter's policy violations, propaganda, abusive actions, civil integrity violations, and consequently to user accounts' suspension and deletion. This study focuses on the Twitter suspension mechanism and the analysis of shared content and features leading to an accurate machine-learning suspension prediction. Toward this goal, we have obtained a dataset containing 107.7M tweets, originating from 9.8 million users, using Twitter API. We extract the categories of shared content of the suspended accounts and explain their characteristics, through the extraction of text embeddings in junction with cosine similarity clustering. Our results reveal scam campaigns taking advantage of trending topics regarding the Russia-Ukrainian conflict for Bitcoin and Ethereum fraud, spam, and advertisement campaigns. Additionally, we apply a ML methodology including a SHapley Additive explainability model to understand and explain how user accounts get suspended.",
+      "paper": "https://doi.org/10.1145/3625007.3627317",
+      "links": [
+        "https://doi.org/10.1145/3625007.3627317",
+        "http://arxiv.org/abs/2306.03502"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+---
+// Drawings live in public/icons.svg
+type Props = { name: string }
+---
+
+<svg class="icon" aria-hidden="true"><use href={`/icons.svg#${Astro.props.name}`}></use></svg>

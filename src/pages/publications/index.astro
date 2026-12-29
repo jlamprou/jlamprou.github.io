@@ -1,0 +1,38 @@
+---
+import Icon from "@components/Icon.astro"
+import PageLayout from "@layouts/PageLayout.astro"
+import TitleBand from "@components/TitleBand.astro"
+import { PUBLICATIONS, SITE } from "@consts"
+import { PUBLICATION_LIST } from "../../publications"
+import { PAPERS } from "../../entries"
+
+const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) => page.pub === pub) }))
+---
+
+<PageLayout title={PUBLICATIONS.TITLE} description="Papers by Ioannis Lamprou on code vulnerability detection (White-Basilisk), federated learning (FLASH), bot detection and social media analysis.">
+  <TitleBand title={PUBLICATIONS.TITLE} text={PUBLICATIONS.DESCRIPTION} />
+  <div class="band">
+    <ul class="wrap panel rows">
+      {list.map((pub) => (
+        <li>
+          <div class="when"><Icon name="calendar" /><span>{pub.venue} {pub.year}</span></div>
+          <div>
+            <h3><a class="go" href={pub.page?.href ?? pub.paper}>{pub.title}</a></h3>
+            <p class="soft" style="margin-top:6px">
+              {pub.authors.map((author, i) => (
+                <Fragment>{i > 0 && ", "}{author === SITE.AUTHOR ? <b style="color:var(--ink)">{author}</b> : author}</Fragment>
+              ))}
+            </p>
+            {pub.award && <div class="award"><Icon name="award" />{pub.award}</div>}
+            <div class="meta">
+              <a class="tool" href={pub.paper} target="_blank" rel="noopener"><Icon name="paper" />Paper</a>
+              {pub.code && <a class="tool" href={pub.code} target="_blank" rel="noopener"><Icon name="github" />Code</a>}
+              {(pub.press ?? []).map((item) => <a class="tool" href={item.url} target="_blank" rel="noopener"><Icon name="news" />{item.outlet}</a>)}
+              {pub.citations > 0 && <span class="fact"><Icon name="quote" />Cited {pub.citations === 1 ? "once" : `${pub.citations} times`}</span>}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+</PageLayout>

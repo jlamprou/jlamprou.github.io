@@ -6,17 +6,19 @@ AI researcher: Ioannis Lamprou (John Lamprou)
 Contact: glamprou26@protonmail.com
 LinkedIn: https://linkedin.com/in/ioannis-lamprou-478b1b223/
 GitHub: https://github.com/jlamprou
-Location: Greece
+Google Scholar: https://scholar.google.com/citations?user=6Ib4SQkAAAAJ
+ORCID: https://orcid.org/0009-0008-7641-402X
+Location: Barcelona, Spain
 
 # ORGANIZATION
 
-Organization: Technical University of Crete
-Research Group: Parasecurity Group
-Website: https://parasecurity.edu.gr
-Location: Greece
+Organization: Universitat Politècnica de Catalunya (UPC)
+Doctoral Network: GENOME (Horizon Europe MSCA)
+Location: Barcelona, Spain
 
 # RESEARCH FOCUS
 
+Multi-Agent Reinforcement Learning
 Large Language Models (LLMs)
 Natural Language Processing
 Machine Learning
@@ -26,14 +28,12 @@ Bot Detection
 Deep Learning
 Neural Networks
 Mixture-of-Experts architectures
-Retentive Networks
+State-Space Models
+Federated Learning
 
 # CURRENT PROJECTS
 
-MSc Thesis: Retentive Networks for malicious code detection
-LLM Research: Efficient Mixture-of-Experts architectures
-EU Horizon Projects: Cybersecurity applications
-Research Publications: Social media analysis and bot detection
+PhD Thesis: Multi-agent, multi-objective optimisation of cellular networks
 
 # TECHNOLOGY
 
@@ -47,8 +47,8 @@ Performance: Core Web Vitals optimized
 # KEYWORDS
 
 Ioannis Lamprou, John Lamprou, AI Engineer, Machine Learning, 
-Natural Language Processing, Large Language Models, Greece,
-Technical University Crete, Parasecurity Group, Cybersecurity,
+Natural Language Processing, Large Language Models, Barcelona,
+Universitat Politècnica de Catalunya, Reinforcement Learning, Cybersecurity,
 Social Media Analysis, Bot Detection, Deep Learning, Python
 
-Last update: 2025/07/15
+Last update: 2026/12/29

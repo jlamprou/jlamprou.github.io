@@ -1,0 +1,8 @@
+---
+import Detail from "@components/Detail.astro"
+import { PAPERS, paths } from "../../entries"
+
+export const getStaticPaths = () => paths(PAPERS)
+---
+
+<Detail {...Astro.props} />

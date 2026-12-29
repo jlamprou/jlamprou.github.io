@@ -1,0 +1,54 @@
+{
+  "openalexAuthor": "A5103016328",
+  "authorName": "Ioannis Lamprou",
+  "trustedInstitutions": [
+    "Universitat Politècnica de Catalunya",
+    "Barcelona Supercomputing Center",
+    "Technical University of Crete",
+    "Foundation for Research and Technology Hellas",
+    "Telefónica"
+  ],
+  "approve": [],
+  "hide": [],
+  "notes": [
+    {
+      "match": "10.1109/flta67013.2025.11336571",
+      "venue": "FLTA",
+      "award": "Best Student Paper Award",
+      "slug": "flash",
+      "code": "https://github.com/parasecurity/FLASH"
+    },
+    {
+      "match": "2306.00037",
+      "venue": "ASONAM",
+      "year": 2025,
+      "slug": "botartist"
+    },
+    {
+      "match": "2507.08540",
+      "slug": "white-basilisk",
+      "press": [
+        {
+          "outlet": "Help Net Security",
+          "url": "https://www.helpnetsecurity.com/2025/07/31/white-basilisk-ai-vulnerability-detection/",
+          "date": "2025-07-31"
+        }
+      ]
+    },
+    {
+      "match": "10.1007/978-3-031-78541-2_5",
+      "venue": "ASONAM",
+      "year": 2024,
+      "slug": "russo-ukrainian-war-dataset",
+      "code": "https://github.com/jlamprou/AnalysisRussoUkrainianWar"
+    },
+    {
+      "match": "10.1145/3625007.3627317",
+      "venue": "ASONAM",
+      "title": "Russo-Ukrainian War: Prediction and Explanation of Twitter Suspension",
+      "slug": "twitter-suspension",
+      "code": "https://github.com/alexdrk14/TwitterSuspension"
+    }
+  ],
+  "extra": []
+}

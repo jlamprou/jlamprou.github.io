@@ -1,210 +1,134 @@
 ---
-import { getCollection } from "astro:content"
 import PageLayout from "@layouts/PageLayout.astro"
-import ArrowCard from "@components/ArrowCard"
-import StackCard from "@components/StackCard.astro"
+import Icon from "@components/Icon.astro"
+import Heading from "@components/Heading.astro"
 import { SITE, SOCIALS } from "@consts"
-import TwinklingStars from "@components/TwinklingStars.astro"
-import MeteorShower from "@components/MeteorShower.astro"
+import { PROJECTS } from "../entries"
+import { STARS_SHOWN_FROM } from "../github"
+import { homeSchema } from "../seo"
 
-// Removed blog posts collection
+// The most starred GitHub projects
+const code = PROJECTS
+  .map((page) => ({ href: page.href, title: page.title.split(":")[0], summary: page.summary, stars: page.repo?.stars ?? 0 }))
+  .sort((a, b) => b.stars - a.stars)
+  .slice(0, 4)
 
-const projects = (await getCollection("projects"))
-  .filter(project => !project.data.draft)
-  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime())
-  .slice(0,3)
+const skills = [
+  { name: "Architectures", icon: "layers", text: "Transformers, state-space models (Mamba), linear and alternative attention, Mixture of Experts" },
+  { name: "Machine learning", icon: "brain", text: "PyTorch, Hugging Face, Accelerate, Weights & Biases, River" },
+  { name: "Training", icon: "sliders", text: "Pretraining, fine-tuning (RLHF, DPO, LoRA), distillation, mixed precision" },
+  { name: "Reinforcement learning", icon: "loop", text: "Multi-agent and multi-objective RL" },
+  { name: "Systems", icon: "server", text: "FastAPI, Docker, SQL and NoSQL, quantisation (llama.cpp, GGUF)" },
+  { name: "Programming", icon: "terminal", text: "Python, C/C++, Java, Bash" },
+]
 
-const stack = [
-  { 
-    text: "Python", 
-    icon: "python", 
-    href: "https://www.python.org" 
-  },
-  { 
-    text: "PyTorch", 
-    icon: "pytorch", 
-    href: "https://pytorch.org" 
-  },
-  { 
-    text: "Transformers", 
-    icon: "huggingface", 
-    href: "https://huggingface.co/transformers" 
-  },
-  { 
-    text: "Astro", 
-    icon: "astro", 
-    href: "https://astro.build" 
-  },
+// F1 scores from Table 1 of the White-Basilisk paper
+const benchmarks = [
+  { name: "PRIMEVUL", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.291, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.181 }] },
+  { name: "BigVul", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.949, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.683 }] },
 ]
 ---
 
-<PageLayout title="Home" description={SITE.DESCRIPTION}>
-
-  <!-- Light Mode: Particles -->
-  <div class='absolute inset-0 block dark:hidden'>
-    <div id='particles1' class='fixed inset-0'></div>
-    <div id='particles2' class='fixed inset-0'></div>
-    <div id='particles3' class='fixed inset-0'></div>
-  </div>
-
-  <!-- Dark Theme: Stars -->
-  <div class='absolute inset-0 bg-black hidden dark:block'>
-    <div id='stars1' class='fixed inset-0'></div>
-    <div id='stars2' class='fixed inset-0'></div>
-    <div id='stars3' class='fixed inset-0'></div>
-  </div>
-
-  <!-- Dark Theme: Twinkling Stars / Metors -->
-  <div id="galaxy" class="fixed inset-0">
-    <div class="hidden dark:block">
-      <TwinklingStars/>
-      <MeteorShower/>
-    </div>
-  </div>
-
-  <script is:inline src="/js/bg.js"></script>
-  
-  <!-- HERO -->
-  <section class="relative h-screen w-full">
-    <div id="planetcont" class='animate absolute inset-0 top-1/4 overflow-hidden'>
-      <div id="crescent" class='absolute top-0 left-1/2 -translate-x-1/2 w-[250vw] min-h-[100vh] aspect-square rounded-full p-[1px] bg-gradient-to-b from-black/25 dark:from-white/75 from-0% to-transparent to-5%'>
-        <div id="planet" class='w-full h-full bg-white dark:bg-black rounded-full p-[1px] overflow-hidden flex justify-center'>
-          <div id="blur" class='w-full h-20 rounded-full bg-neutral-900/25 dark:bg-white/25 blur-3xl'/>
-        </div>
+<PageLayout title="Ioannis Lamprou | AI Researcher in Barcelona" description={SITE.DESCRIPTION} type="profile" schema={homeSchema}>
+  <section class="hero">
+    <div class="say">
+      <h1>Ioannis <span>Lamprou</span></h1>
+      <p><em class="gold">AI researcher in Barcelona.</em> I design <em>language models</em> that do more with less, and <em class="gold">agents</em> that coordinate without central control.</p>
+      <div class="links">
+        <a class="btn" href="/publications/"><Icon name="paper" />Publications</a>
+        {SOCIALS.filter((social) => social.NAME !== "ORCID").map((social) => <a class="btn alt" href={social.HREF} rel="me"><Icon name={social.HREF.startsWith("mailto:") ? "mail" : social.NAME.toLowerCase()} />{social.NAME}</a>)}
       </div>
     </div>
-    <div class="animate absolute h-full w-full flex items-center justify-center">
-      <div class='relative w-full h-full flex items-center justify-center'>
-        <div class='p-5 text-center'>
-          <p class='animated text-lg md:text-xl lg:text-2xl font-semibold opacity-75'>
-            Hello, I am ...
-          </p>
-          <p class='animated text-2xl md:text-3xl lg:text-4xl font-bold uppercase text-black dark:text-white'>
-            Ioannis Lamprou
-          </p>
-          <p class='animated text-sm md:text-base lg:text-lg opacity-75'>
-            AI Researcher specializing in Large Language Models & NLP
-          </p>
-          <div id="ctaButtons" class='animated flex flex-wrap gap-4 justify-center mt-5'>
-            <a href='/projects' class='py-2 px-4 rounded truncate text-xs md:text-sm lg:text-base bg-black dark:bg-white text-white dark:text-black hover:opacity-75 blend'>
-              View my research
-            </a>
-            <a href='/work' class='py-2 px-4 truncate rounded text-xs md:text-sm lg:text-base border border-black/25 dark:border-white/25 hover:bg-black/5 hover:dark:bg-white/15 blend'>
-              See my experience
-            </a>
-          </div>
+    <p class="aside">No bird leads this flock. Each one follows the few around it.</p>
+  </section>
+
+  <section class="band">
+    <div class="wrap panel about">
+      <div class="face"><img src="/me.png" alt="Portrait of Ioannis Lamprou" width="591" height="591" /></div>
+      <div>
+        <Heading icon="pin" title="Now" />
+        <p>I am a Doctoral Candidate at the <b>Universitat Politècnica de Catalunya (UPC)</b>, in the <a class="link" href="https://cordis.europa.eu/project/id/101226860">GENOME</a> MSCA Doctoral Network. I work on multi-agent, multi-objective reinforcement learning that lets cellular networks optimise themselves. Until December 2027 I am on a research stay at the AI Institute of the <b>Barcelona Supercomputing Center (BSC)</b>.</p>
+        <Heading icon="clock" title="Before" />
+        <p>My focus has been efficient alternatives to standard LLM architectures. At <b>Dienekes</b> I researched new attention schemes and reasoning mechanisms for models that run on limited resources. Before that, at <b>T.S.I.</b>, I led the Parasecurity Group's LLM research on Mixture of Experts, alternative attention and state-space hybrids, which produced <a class="link" href="/publications/white-basilisk/">White-Basilisk</a>.</p>
+        <p>Alongside Dienekes, I was Lead ML Engineer at <b>TLScope</b>, a cybersecurity startup incubated at ESA BIC Greece. I started out in NLP research at <b>FORTH</b>. <a class="link" href="/work/">Full experience</a></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band work">
+    <div class="wrap">
+      <Heading icon="paper" title="Selected publications" href="/publications/" more="All publications" />
+      <div class="panel lead">
+        <div>
+          <div class="big">200M</div>
+          <h3><a class="link" href="/publications/white-basilisk/">White-Basilisk</a></h3>
+          <p>My MSc thesis: a model with only 200 million parameters that finds vulnerable code better than StarCoder2, which is 35 times larger. It was pretrained on a single GPU.</p>
+          <div class="meta"><a class="tool" href="https://www.helpnetsecurity.com/2025/07/31/white-basilisk-ai-vulnerability-detection/" target="_blank" rel="noopener"><Icon name="news" />Help Net Security</a></div>
+        </div>
+        <div class="bars">
+          {benchmarks.map((b) => (
+            <div>
+              <h4>{b.name}</h4>
+              {b.scores.map((s) => (
+                <div class="score">
+                  <span>{s.model} <span class="soft">{s.size}</span></span>
+                  <span class="track"><span class:list={["bar", { me: s.mine }]} style={`width:${s.f1 * 100}%`}></span></span>
+                  <b class:list={{ mine: s.mine }}>{s.f1}</b>
+                </div>
+              ))}
+            </div>
+          ))}
+          <p class="note soft">F1 score for finding vulnerable code, on a scale from 0 to 1. Higher is better.</p>
+        </div>
+      </div>
+      <div class="three">
+        <div class="panel card">
+          <span class="badge"><Icon name="users" /></span>
+          <h3><a href="/publications/flash/">FLASH</a></h3>
+          <p>Feature selection and hyperparameter optimization for federated learning.</p>
+          <p class="fact"><Icon name="award" />Best Student Paper, FLTA 2025</p>
+        </div>
+        <div class="panel card">
+          <span class="badge"><Icon name="chat" /></span>
+          <h3><a href="/publications/russo-ukrainian-war-dataset/">Crisis dataset</a></h3>
+          <p>127.2 million tweets about the Russo-Ukrainian war, collected, analysed and shared for research.</p>
+        </div>
+        <div class="panel card">
+          <span class="badge"><Icon name="shield" /></span>
+          <h3><a href="/publications/botartist/">BotArtist</a></h3>
+          <p>A bot detector that needs only profile features, used to label 10.9 million Twitter profiles.</p>
         </div>
       </div>
     </div>
   </section>
 
-  <div class="relative bg-white dark:bg-black">
-    <div class="mx-auto max-w-screen-sm p-5 space-y-24 pb-16">
-
-      <!-- About Section -->
-      <section class="animate">
-        <article>
-          <p>I am an <b><i>AI researcher</i></b>, <b><i>Machine Learning engineer</i></b>, <b><i>NLP specialist</i></b>, <b><i>Python enthusiast</i></b>, <b><i>Linux devotee</i></b>, <b><i>open-source contributor</i></b>, <b><i>eternal learner</i></b> and <b><i>innovation advocate</i></b>.</p>
-
-          <p>I am passionate about pushing the boundaries of efficient AI architectures and challenging the "bigger is better" paradigm. My work focuses on developing computationally efficient models that achieve state-of-the-art results through architectural innovation rather than scale, making AI systems both groundbreaking in theory and practical in real-world applications.</p>
-
-          <p>Currently</p>
-          <p>I hold an MSc in <b>Electrical and Computer Engineering</b> from the <b>Technical University of Crete</b> and work as a <b>Research Fellow</b> at both the <b>Telecommunication Systems Research Institute (T.S.I.)</b> and <b>FORTH</b>. My research spans <b>efficient transformer architectures</b>, <b>code vulnerability detection</b>, and <b>cybersecurity applications of machine learning</b>.</p>
-
-          <p>Research Highlights</p>
-          <p>I developed <b>White-Basilisk</b>, a 200M parameter hybrid architecture combining Mamba layers, linear attention, and Mixture of Experts for code vulnerability detection, achieving state-of-the-art results with significantly fewer parameters than competing models. I'm actively involved in <b>EU Horizon projects</b> and patent applications.</p>
-
-          <p>Location</p>
-          <p>Based in <b>Athens, Greece</b>, I contribute to the European AI research landscape through collaborations with leading institutions and am exploring opportunities for further research.</p>
-        </article>
-      </section>
-
-      <!-- Project Preview Section -->
-      <section class="animate">
-        <div class="space-y-4">
-          <div class="flex justify-between">
-            <p class="font-semibold text-black dark:text-white">
-              Recent research projects
-            </p>
-            <a href="/projects" class="w-fit col-span-3 group flex gap-1 items-center underline decoration-[.5px] decoration-black/25 dark:decoration-white/50 hover:decoration-black dark:hover:decoration-white text-black dark:text-white underline-offset-2 blend">
-              <span class="text-black/75 dark:text-white/75 group-hover:text-black group-hover:dark:text-white blend">
-                All projects
-              </span>
-            </a>
+  <section class="band">
+    <div class="wrap">
+      <Heading icon="github" title="GitHub projects" href="/projects/" more="All projects" />
+      <div class="three code">
+        {code.map((item) => (
+          <div class="panel card">
+            <span class="badge"><Icon name="code" /></span>
+            <h3><a href={item.href}>{item.title}</a></h3>
+            <p>{item.summary}</p>
+            {item.stars >= STARS_SHOWN_FROM && <p class="fact"><Icon name="star" />{item.stars} stars</p>}
           </div>
-          <ul class="space-y-4">
-            {projects.map((project) => (
-              <li>
-                <ArrowCard entry={project} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <!-- Tech Stack Section -->
-      <section class="animate">
-        <div class="space-y-4">
-          <p class="font-semibold text-black dark:text-white">
-            Research tools & technologies
-          </p>
-          <div class="flex flex-wrap items-center gap-2 mt-5">
-            {stack.map(item => (
-              <StackCard 
-                text={item.text}
-                icon={item.icon}
-                href={item.href}
-              />
-            ))}
-          </div>
-          <div>
-            Specializing in <b>Deep Learning</b> frameworks and <b>Natural Language Processing</b> libraries, with expertise in
-            <a href="https://scikit-learn.org/" target="_blank" class="w-fit group underline decoration-[.5px] decoration-black/25 dark:decoration-white/50 hover:decoration-black dark:hover:decoration-white text-black dark:text-white underline-offset-2 blend">
-              <span class="text-black/75 dark:text-white/75 group-hover:text-black group-hover:dark:text-white blend">
-                🔥 PyTorch
-              </span>
-            </a>, 
-            <a href="https://www.tensorflow.org/" target="_blank" class="w-fit group underline decoration-[.5px] decoration-black/25 dark:decoration-white/50 hover:decoration-black dark:hover:decoration-white text-black dark:text-white underline-offset-2 blend">
-              <span class="text-black/75 dark:text-white/75 group-hover:text-black group-hover:dark:text-white blend">
-                🤗 huggingface
-              </span>
-            </a>, and 
-            <a href="https://xgboost.readthedocs.io/" target="_blank" class="w-fit group underline decoration-[.5px] decoration-black/25 dark:decoration-white/50 hover:decoration-black dark:hover:decoration-white text-black dark:text-white underline-offset-2 blend">
-              <span class="text-black/75 dark:text-white/75 group-hover:text-black group-hover:dark:text-white blend">
-                🐍 Python
-              </span>
-            </a>.
-          </div>
-        </div>
-      </section>
-
-      <!-- Contact Section -->
-      <section class="animate">
-        <div>
-          <p class="font-semibold text-black dark:text-white">
-            Let's Connect
-          </p>
-          <p>
-            Interested in AI research collaborations or want to discuss Large Language Models? Reach out via email or connect on professional networks.
-          </p>
-          <div class="grid grid-cols-4 gap-y-2 mt-4 auto-cols-min">
-            {SOCIALS.map(social => (
-              <div class="col-span-1 flex items-center gap-1">
-                <span class="whitespace-nowrap truncate">
-                  {social.NAME}
-                </span>
-              </div>
-              <div class="col-span-3 truncate">
-                <a href={social.HREF} target="_blank" class="w-fit col-span-3 group flex gap-1 items-center underline decoration-[.5px] decoration-black/25 dark:decoration-white/50 hover:decoration-black dark:hover:decoration-white text-black dark:text-white underline-offset-2 blend">
-                  <span class="text-black/75 dark:text-white/75 group-hover:text-black group-hover:dark:text-white blend">
-                    {social.TEXT}
-                  </span>
-                </a>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        ))}
+      </div>
     </div>
-  </div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <Heading icon="layers" title="Skills" />
+      <dl class="panel skills">
+        {skills.map((skill) => (
+          <div>
+            <dt><Icon name={skill.icon} />{skill.name}</dt>
+            <dd>{skill.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
 </PageLayout>

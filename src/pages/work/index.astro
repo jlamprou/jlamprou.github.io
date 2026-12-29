@@ -1,9 +1,12 @@
 ---
 import { getCollection } from "astro:content"
 import PageLayout from "@layouts/PageLayout.astro"
-import TopLayout from "@layouts/TopLayout.astro"
-import BottomLayout from "@layouts/BottomLayout.astro"
+import TitleBand from "@components/TitleBand.astro"
+import Icon from "@components/Icon.astro"
+import Heading from "@components/Heading.astro"
 import { WORK } from "@consts"
+
+const icons: Record<string, string> = { upc: "antenna", dienekes: "brain", tlscope: "shield", tsi: "layers", "ics-forth": "chat" }
 
 const collection = await getCollection("work")
 
@@ -15,6 +18,18 @@ const work = await Promise.all(
     return { ...item, Content }
   })
 )
+
+const education = [
+  { date: "2026 – Now", title: "Ph.D. Network Engineering", place: "Universitat Politècnica de Catalunya (UPC)", text: "Thesis: Multi-agent multi-objective agent-based modelling for automatic distributed optimization of cellular networks." },
+  { date: "Sep 2023 – Nov 2025", title: "M.Sc. Electrical and Computer Engineering", place: "Technical University of Crete", text: "Thesis: White-Basilisk, a hybrid Mamba, linear-attention and Mixture-of-Experts model for code vulnerability detection." },
+  { date: "Sep 2017 – Jul 2023", title: "B.Sc. Computer Science", place: "University of Crete" },
+]
+
+const service = [
+  "Co-supervised undergraduate and PhD theses in the Parasecurity Group, including work on smart-contract vulnerability detection and Mamba-based intrusion detection on raw network traffic",
+  "Consultant on multiple EU Horizon Europe projects and proposals",
+  "Reviewer for an ICLR 2026 workshop",
+]
 
 function formatWorkDate(input: Date | string) {
   if (typeof input === "string") return input
@@ -28,32 +43,48 @@ function formatWorkDate(input: Date | string) {
 }
 ---
 
-<PageLayout title={WORK.TITLE} description={WORK.DESCRIPTION}>
-  <TopLayout>
-    <div class="animate page-heading">
-      {WORK.TITLE}
+<PageLayout title={WORK.TITLE} description="Experience of Ioannis Lamprou, AI researcher: doctoral work at UPC and BSC in Barcelona, LLM research at Dienekes and T.S.I., TLScope, FORTH, and education.">
+  <TitleBand title={WORK.TITLE} text={WORK.DESCRIPTION} />
+  <div class="band">
+    <div class="wrap">
+      <section class="section">
+        <Heading icon="briefcase" title="Work" />
+        <ul class="timeline">
+          {work.map((entry) => (
+            <li>
+              <span class="badge"><Icon name={icons[entry.slug] ?? "briefcase"} /></span>
+              <div class="panel">
+                <div class="when"><Icon name="calendar" />{entry.data.dateLabel ?? `${formatWorkDate(entry.data.dateStart)} – ${formatWorkDate(entry.data.dateEnd)}`}</div>
+                <h3>{entry.data.role}</h3>
+                <div class="where">{entry.data.company}</div>
+                <article style="margin-top:12px"><entry.Content /></article>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section class="section">
+        <Heading icon="degree" title="Education" />
+        <ul class="timeline">
+          {education.map((item) => (
+            <li>
+              <span class="badge"><Icon name="degree" /></span>
+              <div class="panel">
+                <div class="when"><Icon name="calendar" />{item.date}</div>
+                <h3>{item.title}</h3>
+                <div class="where">{item.place}</div>
+                {item.text && <p style="margin-top:12px;max-width:68ch">{item.text}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section class="section">
+        <Heading icon="users" title="Supervision and service" />
+        <ul class="panel plain">
+          {service.map((item) => <li>{item}</li>)}
+        </ul>
+      </section>
     </div>
-  </TopLayout>
-  <BottomLayout>
-    <ul>
-      { 
-        work.map((entry) => (
-          <li class="animate border-b border-black/10 dark:border-white/25 mt-4 py-8 first-of-type:mt-0 first-of-type:pt-0 last-of-type:border-none">
-            <div class="text-sm uppercase mb-4">
-              {formatWorkDate(entry.data.dateStart)} - {formatWorkDate(entry.data.dateEnd)}
-            </div>
-            <div class="text-black dark:text-white font-semibold">
-              {entry.data.company}
-            </div>
-            <div class="text-sm font-semibold">
-              {entry.data.role}
-            </div>
-            <article class="prose dark:prose-invert">
-              <entry.Content />
-            </article>
-          </li>
-        ))
-      }
-    </ul>
-  </BottomLayout>
+  </div>
 </PageLayout>

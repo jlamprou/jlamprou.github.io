@@ -7,49 +7,20 @@ import solidJs from "@astrojs/solid-js"
 // https://astro.build/config
 export default defineConfig({
   site: "https://jlamprou.github.io",
+  redirects: {
+    "/search": "/projects/",
+    // Addresses from before papers and projects were split
+    "/projects/project-1": "/publications/white-basilisk/",
+    "/projects/project-2": "/publications/twitter-suspension/",
+    "/projects/project-3": "/publications/botartist/",
+    "/projects/project-4": "/publications/russo-ukrainian-war-dataset/",
+    "/projects/project-5": "/projects/",
+    "/projects/project-6": "/projects/modern-tabnet/",
+  },
+  vite: { optimizeDeps: { include: ["fuse.js"] } },
   integrations: [
     mdx(), 
-    sitemap({
-      changefreq: 'weekly',
-      priority: 0.7,
-      lastmod: new Date(),
-      entryLimit: 10000,
-      // Custom entries for specific pages
-      customPages: [
-        'https://jlamprou.github.io/',
-        'https://jlamprou.github.io/work/',
-        'https://jlamprou.github.io/projects/',
-        'https://jlamprou.github.io/search/',
-      ],
-      // Custom function to determine priority and changefreq for different page types
-      serialize(item) {
-        if (item.url === 'https://jlamprou.github.io/') {
-          return {
-            ...item,
-            changefreq: 'monthly',
-            priority: 1.0,
-            lastmod: new Date()
-          }
-        }
-        if (item.url.includes('/projects/')) {
-          return {
-            ...item,
-            changefreq: 'yearly',
-            priority: 0.9,
-            lastmod: new Date()
-          }
-        }
-        if (item.url.includes('/work/')) {
-          return {
-            ...item,
-            changefreq: 'yearly',
-            priority: 0.8,
-            lastmod: new Date()
-          }
-        }
-        return item
-      }
-    }), 
+    sitemap(), 
     solidJs(), 
     tailwind({ applyBaseStyles: false })
   ],

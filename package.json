@@ -10,11 +10,13 @@
     "preview": "astro preview",
     "preview:network": "astro dev --host",
     "astro": "astro",
+    "refresh": "node scripts/refresh.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "@astrojs/check": "^0.5.6",
+    "@astrojs/markdown-remark": "^5.1.0",
     "@astrojs/mdx": "^2.1.1",
     "@astrojs/rss": "^4.0.5",
     "@astrojs/sitemap": "^3.1.1",

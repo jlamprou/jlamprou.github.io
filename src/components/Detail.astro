@@ -1,0 +1,63 @@
+---
+import Icon from "@components/Icon.astro"
+import PageLayout from "@layouts/PageLayout.astro"
+import TitleBand from "@components/TitleBand.astro"
+import type { Page } from "../entries"
+import { readmeHtml } from "../readme"
+import { pageSchema, scholarTags } from "../seo"
+
+type Props = { page: Page; newer?: Page; older?: Page }
+
+const { page, newer, older } = Astro.props
+const { title, summary, date, tags, paperUrl, repoUrl, stars, pub, repo } = page
+const links = [["Read the paper", paperUrl, "paper"], [pub ? "View the code" : "View on GitHub", repoUrl, "github"]].filter(([, url]) => url)
+const press = pub?.press ?? []
+
+const readme = repo?.readme ? await readmeHtml(repo.url.replace("https://github.com/", ""), repo.readme) : ""
+const abstract = pub?.abstract?.split("\n\n") ?? []
+const description = abstract.length ? `${abstract[0].slice(0, 180).replace(/\s+\S*$/, "")}…` : summary || title
+---
+
+<PageLayout title={title} description={description} type="article" schema={pageSchema(page, pub ? "Publications" : "Projects")} tags={scholarTags(page)}>
+  <TitleBand title={title} text={summary} stat={stars ? String(stars) : undefined} statLabel="GitHub stars">
+    {links.length > 0 && (
+      <div class="btns">
+        {links.map(([text, url, icon], i) => <a class:list={["btn", { alt: i > 0 }]} href={url} target="_blank" rel="noopener"><Icon name={icon!} />{text}</a>)}
+      </div>
+    )}
+  </TitleBand>
+  <div class="band">
+    <div class="wrap">
+      <div class="body">
+        <article class="panel">
+          {abstract.length > 0 && <h2>Abstract</h2>}
+          {abstract.map((part) => <p>{part}</p>)}
+          {readme && <Fragment set:html={readme} />}
+        </article>
+        <dl class="panel">
+          {!pub && <dt><Icon name="calendar" />Date</dt>}
+          {!pub && <dd>{date.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</dd>}
+          {pub && <dt><Icon name="calendar" />Published in</dt>}
+          {pub && <dd>{pub.venue} {pub.year}</dd>}
+          {pub?.award && <dt><Icon name="award" />Award</dt>}
+          {pub?.award && <dd>{pub.award}</dd>}
+          {pub && pub.citations > 0 && <dt><Icon name="quote" />Citations</dt>}
+          {pub && pub.citations > 0 && <dd>{pub.citations}</dd>}
+          {tags.length > 0 && <dt><Icon name="tag" />Topics</dt>}
+          {tags.length > 0 && <dd class="tags">{tags.map((tag) => <span>{tag}</span>)}</dd>}
+          {press.length > 0 && <dt><Icon name="news" />In the press</dt>}
+          {press.map((item) => (
+            <dd>
+              <a class="link" href={item.url} target="_blank" rel="noopener">{item.outlet}</a>
+              <div class="soft" style="font-weight:400">{new Date(item.date).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</div>
+            </dd>
+          ))}
+        </dl>
+      </div>
+      <nav class="next" aria-label="More">
+        {newer && <a class="panel" href={newer.href}><span><Icon name="back" />Newer</span><b>{newer.title}</b></a>}
+        {older && <a class="panel" href={older.href}><span>Older<Icon name="arrow" /></span><b>{older.title}</b></a>}
+      </nav>
+    </div>
+  </div>
+</PageLayout>

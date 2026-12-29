@@ -1,47 +1,31 @@
 ---
-import { getCollection } from "astro:content";
-import PageLayout from "@layouts/PageLayout.astro";
-import TopLayout from "@layouts/TopLayout.astro";
-import BottomLayout from "@layouts/BottomLayout.astro";
-import SearchCollection from "@components/SearchCollection";
-import { PROJECTS } from "@consts";
-import type { CollectionEntry } from "astro:content";
+import PageLayout from "@layouts/PageLayout.astro"
+import TitleBand from "@components/TitleBand.astro"
+import SearchCollection from "@components/SearchCollection"
+import { PROJECTS } from "@consts"
+import { PROJECT_LIST } from "../../entries"
 
-const projects = (await getCollection("projects"))
-  .filter((project) => !project.data.draft)
-  .sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
+const projects = PROJECT_LIST.map((page) => ({
+  href: page.href,
+  title: page.title,
+  summary: page.summary,
+  tags: page.tags,
+  year: page.date.getFullYear(),
+  note: page.stars ? `${page.stars} stars on GitHub` : undefined,
+}))
 
-const tags = [
-  ...new Set(projects.flatMap((project) => project.data.tags)),
-].sort((a, b) => a.localeCompare(b));
-
-const estimated_initial_size =
-  28 + projects.length * 158 + (projects.length - 1) * 12;
+// A filter is only useful when it groups at least two projects
+const all = projects.flatMap((project) => project.tags)
+const tags = [...new Set(all)]
+  .filter((tag) => all.filter((t) => t === tag).length > 1)
+  .sort((a, b) => a.localeCompare(b))
 ---
 
-<PageLayout title={PROJECTS.TITLE} description={PROJECTS.DESCRIPTION}>
-  <TopLayout>
-    <div class="animate">
-      <h1 class="text-3xl font-semibold text-black dark:text-white mt-2">
-        {PROJECTS.TITLE}
-      </h1>
-      <div class="mt-1">
-        {PROJECTS.DESCRIPTION}
-      </div>
+<PageLayout title={PROJECTS.TITLE} description="Open-source projects by Ioannis Lamprou: PyTorch implementations of Infini-attention, Fourier Analysis Networks and TabNet, and an HRV biofeedback app.">
+  <TitleBand title={PROJECTS.TITLE} text={PROJECTS.DESCRIPTION} />
+  <div class="band">
+    <div class="wrap">
+      <SearchCollection client:load tags={tags} projects={projects} />
     </div>
-  </TopLayout>
-  <BottomLayout>
-    <div
-      id="search-collection-wrapper"
-      class="animate"
-      style={{ minHeight: `${estimated_initial_size}px` }}
-    >
-      <SearchCollection
-        client:load
-        entry_name={"projects"}
-        tags={tags}
-        data={projects}
-      />
-    </div>
-  </BottomLayout>
+  </div>
 </PageLayout>

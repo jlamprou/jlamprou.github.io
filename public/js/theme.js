@@ -47,7 +47,6 @@ function preloadTheme() {
     element.classList.remove("dark")
   }
 
-  localStorage.theme = theme
 }
 
 window.onload = () => {

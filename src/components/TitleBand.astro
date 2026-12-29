@@ -1,0 +1,26 @@
+---
+type Props = {
+  title: string
+  text?: string
+  stat?: string
+  statLabel?: string
+}
+
+const { title, text, stat, statLabel } = Astro.props
+---
+
+<section class="title">
+  <div class:list={["wrap", "row", { "has-stat": stat }]}>
+    <div>
+      <h1 class:list={{ long: title.length > 45 }}>{title}</h1>
+      {text && <p>{text}</p>}
+      <slot />
+    </div>
+    {stat && (
+      <div>
+        <div class="stat">{stat}</div>
+        <span>{statLabel}</span>
+      </div>
+    )}
+  </div>
+</section>
