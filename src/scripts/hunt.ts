@@ -115,9 +115,11 @@ export async function startHunt() {
     g.setTransform(dx, dy, dy * flat, -dx * flat, x0, y0)
   }
   // Which way is up for an animal that flies this way, turned a little further every frame
+  let sixtieths = 1, turning = 0.14 // how long this frame is, in 60ths of a second
+  const nearer = (share: number) => 1 - (1 - share) ** sixtieths
   function upright(roll: number, vx: number, vy: number) {
     const across = (tall ? -vy : vx) / (Math.hypot(vx, vy) || 1)
-    return Math.abs(across) < 0.12 ? roll : roll + (Math.sign(across) - roll) * 0.14
+    return Math.abs(across) < 0.12 ? roll : roll + (Math.sign(across) - roll) * turning
   }
 
   const mix = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t)
@@ -164,6 +166,10 @@ export async function startHunt() {
     if (risen > 1.05) return
     g.clearRect(0, 0, width, height)
     g.fillStyle = ink
+    // The flock moves 60 times a second. A screen rarely shows exactly that many pictures, so everybody is drawn
+    // where they are by now: a little further along their way than at the last step
+    const ahead = Math.min(DT, owed)
+    turning = nearer(0.14)
     const small = Math.max(0.024, 6.5 / (scale / Math.min(2, devicePixelRatio)))
     prepare(Math.ceil(small * 1.86 * scale))
     const [lx, ly] = [scenery.light[0] * width, (scenery.light[1] + scenery.rise) * height]
@@ -181,7 +187,7 @@ export async function startHunt() {
       if (i === beyond) behind(scenery.hills)
       if (i === between) behind(scenery.trees)
       // Birds in a tight group are drawn solid: they are the hard ones
-      const close = near[Math.floor((i / sky.n) * MOST)], x = sky.pos[i * 2], y = sky.pos[i * 2 + 1], vx = sky.vel[i * 2], vy = sky.vel[i * 2 + 1]
+      const close = near[Math.floor((i / sky.n) * MOST)], vx = sky.vel[i * 2], vy = sky.vel[i * 2 + 1], x = sky.pos[i * 2] + vx * ahead, y = sky.pos[i * 2 + 1] + vy * ahead
       g.globalAlpha = (0.38 + 0.62 * close) * (0.8 + 0.2 * (sky.crowd[i] / 6))
       rolls[i] = upright(rolls[i], vx, vy)
       stand(x, y, vx, vy, small * (0.86 + 1 * close), rolls[i])
@@ -191,6 +197,7 @@ export async function startHunt() {
       g.drawImage(stamps, Math.round((angle - LOW) / (HIGH - LOW) * (FLAPS - 1)) * cell, Math.round(lit * (TINTS - 1)) * cell, cell, cell, -1.4, -1.4, 2.8, 2.8)
     }
     g.resetTransform()
+    const f = sky.falcon, fx = f.x + f.vx * ahead, fy = f.y + f.vy * ahead
     for (const p of puffs) {
       const x = X(p.x, p.y), y = Y(p.x, p.y), ring = p.age / 0.35
       g.strokeStyle = dark ? "#ffc56e" : "#875000"
@@ -225,7 +232,7 @@ export async function startHunt() {
     }
     if (inside.open && brains) {
       brains.draw(sky, now, tall, dark, (x, y) => [X(x, y) / width * innerWidth, Y(x, y) / height * innerHeight], brain(), hunter(), idle < 4 && !watching && !bare)
-      const i = sky.watch, [rx, ry] = brains.falconry ? [sky.falcon.x, sky.falcon.y] : [sky.pos[i * 2], sky.pos[i * 2 + 1]]
+      const i = sky.watch, [rx, ry] = brains.falconry ? [fx, fy] : [sky.pos[i * 2] + sky.vel[i * 2] * ahead, sky.pos[i * 2 + 1] + sky.vel[i * 2 + 1] * ahead]
       g.globalAlpha = 1
       g.strokeStyle = dark ? "#ffc56e" : "#875000"
       g.lineWidth = scale * 0.007
@@ -233,21 +240,21 @@ export async function startHunt() {
       g.arc(X(rx, ry), Y(rx, ry), scale * ((brains.falconry ? 0.12 : 0.075) + 0.008 * Math.sin(now / 250)), 0, 7)
       g.stroke()
     }
-    const f = sky.falcon
     g.strokeStyle = "#ff6a4d"
-    for (let i = 1; i < trail.length; i++) {
-      g.globalAlpha = (i / trail.length) * (f.dash > 0 ? 0.8 : 0.3)
-      g.lineWidth = (scale * 0.016 * i) / trail.length
+    const path = [...trail, [fx, fy] as [number, number]]
+    for (let i = 1; i < path.length; i++) {
+      g.globalAlpha = (i / path.length) * (f.dash > 0 ? 0.8 : 0.3)
+      g.lineWidth = (scale * 0.016 * i) / path.length
       g.beginPath()
-      g.moveTo(X(...trail[i - 1]), Y(...trail[i - 1]))
-      g.lineTo(X(...trail[i]), Y(...trail[i]))
+      g.moveTo(X(...path[i - 1]), Y(...path[i - 1]))
+      g.lineTo(X(...path[i]), Y(...path[i]))
       g.stroke()
     }
     g.globalAlpha = 1
     g.fillStyle = "#ff6a4d"
-    tuck += ((f.dash > 0 ? 1 : 0) - tuck) * (f.dash > 0 ? 0.3 : 0.1)
+    tuck += ((f.dash > 0 ? 1 : 0) - tuck) * nearer(f.dash > 0 ? 0.3 : 0.1)
     roll = upright(roll, f.vx || 1, f.vy)
-    stand(f.x, f.y, f.vx || 1, f.vy, small * 2.6, roll)
+    stand(fx, fy, f.vx || 1, f.vy, small * 2.6, roll)
     peregrine(g, Math.sin(now / 900) > -0.2 ? beating(now / 100) : 0.16, tuck, dark)
     g.resetTransform()
   }
@@ -353,6 +360,9 @@ export async function startHunt() {
   const paused = () => !full && (kept("motion") ? kept("motion") === "off" : calm.matches)
   function loop(now: number) {
     frame = 0
+    // A fast screen shows more pictures than anybody needs, unless a visitor steers or the page moves
+    if (!full && idle >= 4 && !scenery.moving && now - last < 10.5) return wake()
+    sixtieths = Math.min(6, Math.max(0, now - last) * 0.06)
     owed = Math.min(0.1, owed + (now - last) / 1000)
     last = now
     if (scenery.rise > 1.05) owed = 0 // far above what is on the screen

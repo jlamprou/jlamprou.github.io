@@ -558,10 +558,14 @@ function moonPhase() {
 const STRIPS = 24, ROWS = 96
 
 // What the birds need to know to be part of this scene: its colours, where the light is (0 to 1, from
-// the top left), how far the land and the birds have risen, and the outlines of what they can fly behind
-export const scenery: { look?: Look; light: [number, number]; sink: number; rise: number; trees?: HTMLCanvasElement; hills?: HTMLCanvasElement } = { light: [0.74, 0.76], sink: 0, rise: 0 }
+// the top left), how far the land and the birds have risen, whether it is moving with the page, and the
+// outlines of what they can fly behind
+export const scenery: { look?: Look; light: [number, number]; sink: number; rise: number; moving?: boolean; trees?: HTMLCanvasElement; hills?: HTMLCanvasElement } = { light: [0.74, 0.76], sink: 0, rise: 0 }
 
 let awake = () => {}
+// How sharp the sky can be on this computer, for the next page
+const remembered = () => { try { return Math.min(1, Math.max(0.3, +(sessionStorage.getItem("sharp") ?? 1) || 1)) } catch { return 1 } }
+const remember = (value: number) => { try { sessionStorage.setItem("sharp", String(value)) } catch { /* the next page finds out by itself */ } }
 const quiet = matchMedia("(prefers-reduced-motion: reduce)"), paused = () => (kept("motion") ? kept("motion") === "off" : quiet.matches)
 export function startSky(canvas: HTMLCanvasElement) {
   // The button works for the birds too, even where the sky cannot be drawn
@@ -638,7 +642,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     planted++
   }
   // Traces one strip of the land per frame, so that the page stays smooth
-  function trace() {
+  function trace(still: boolean) {
     const next = sunward()
     if (strip >= STRIPS) {
       if (Math.hypot(...next.map((v, i) => v - light[i])) < 0.012) return
@@ -665,23 +669,52 @@ async function drawSky(canvas: HTMLCanvasElement) {
     if (outlined !== size) {
       // The shapes stay the same when the sun moves, so this is needed once for every window size
       outlined = size
-      const [w, h] = size, half = [w >> 1, h >> 1], pixels = new Uint8Array(w * h * 4)
-      gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, pixels)
-      const outline = (depth: number) => {
-        const made = document.createElement("canvas"), pen = made.getContext("2d")!
-        ;[made.width, made.height] = half
-        const image = pen.createImageData(half[0], half[1])
-        for (let y = 0; y < half[1]; y++) for (let x = 0; x < half[0]; x++) {
-          const from = ((h - 1 - y * 2) * w + x * 2) * 4
-          if (pixels[from + 2] < depth) image.data[(y * half[0] + x) * 4 + 3] = pixels[from + 3]
-        }
-        pen.putImageData(image, 0, 0)
-        return made
-      }
-      scenery.trees = outline(36)
-      scenery.hills = outline(152)
+      outlines(still)
     }
     if (!ready) { ready = true; canvas.classList.add("on") }
+  }
+  // The outlines at half the size. The graphics card sends them over while the page goes on
+  async function outlines(still: boolean) {
+    const mine = size, [w, h] = [mine[0] >> 1, mine[1] >> 1], bytes = w * h * 4, pixels = new Uint8Array(bytes)
+    const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
+    gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
+    gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
+    gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, landBuffer)
+    gl!.bindFramebuffer(gl!.DRAW_FRAMEBUFFER, target)
+    gl!.framebufferRenderbuffer(gl!.DRAW_FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.RENDERBUFFER, less)
+    gl!.blitFramebuffer(0, 0, mine[0], mine[1], 0, 0, w, h, gl!.COLOR_BUFFER_BIT, gl!.NEAREST)
+    gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, target)
+    if (still) gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, pixels)
+    else {
+      const store = gl!.createBuffer()
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
+      gl!.bufferData(gl!.PIXEL_PACK_BUFFER, bytes, gl!.STREAM_READ)
+      gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, 0)
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
+      const sent = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)!
+      gl!.flush()
+      do await new Promise((r) => setTimeout(r, 12)); while (!gl!.isContextLost() && gl!.clientWaitSync(sent, 0, 0) === gl!.TIMEOUT_EXPIRED)
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
+      gl!.getBufferSubData(gl!.PIXEL_PACK_BUFFER, 0, pixels)
+      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
+      gl!.deleteBuffer(store)
+      gl!.deleteSync(sent)
+    }
+    gl!.deleteFramebuffer(target)
+    gl!.deleteRenderbuffer(less)
+    if (mine !== size || gl!.isContextLost()) return // the window has changed in the meantime
+    const outline = (depth: number) => {
+      const made = document.createElement("canvas"), pen = made.getContext("2d")!
+      made.width = w
+      made.height = h
+      const image = pen.createImageData(w, h), { data } = image
+      for (let y = 0; y < h; y++) for (let from = (h - 1 - y) * w * 4, to = y * w * 4, end = from + w * 4; from < end; from += 4, to += 4) if (pixels[from + 2] < depth) data[to + 3] = pixels[from + 3]
+      pen.putImageData(image, 0, 0)
+      return made
+    }
+    scenery.trees = outline(36)
+    if (!still) await new Promise((r) => setTimeout(r))
+    scenery.hills = outline(152)
   }
   const game = !!document.querySelector("#hunt[data-full]")
 
@@ -690,8 +723,11 @@ async function drawSky(canvas: HTMLCanvasElement) {
   let to = look, checked = 0, wasDark = isDark()
   let clock = 40 + Math.random() * 200, visit = 0, dusk = 1, fall = 0
 
-  function draw(ease: number) {
-    const aspect = canvas.width / canvas.height, now = performance.now()
+  // How much of the way there is to go: the whole page, or one screen on a short one. The lake is always at the very bottom
+  const goal = () => { const down = document.documentElement.scrollHeight - innerHeight; return Math.min(1, Math.max(0, scrollY / (down > innerHeight / 2 ? down : innerHeight))) }
+  // seconds since the last time; 0 without animation, which finishes everything at once
+  function draw(seconds: number) {
+    const still = !seconds, ease = still ? 1 : 1 - 0.92 ** (seconds * 60), aspect = canvas.width / canvas.height, now = performance.now()
     if (!checked || now - checked > 20000 || wasDark !== isDark()) { checked = now; wasDark = isDark(); to = skyAt(wasDark) }
     gl!.useProgram(scene.made)
     for (const key of COLOURS) {
@@ -703,8 +739,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     const read = Math.min(1, scrollY / (innerHeight * 0.7))
     dusk += (1 - 0.35 * read - dusk) * ease
     // Down through the scene: the end of the page is the lake
-    const down = document.documentElement.scrollHeight - innerHeight, way = down > innerHeight / 2 ? down : innerHeight // the lake is always at the very bottom
-    fall += (Math.min(1, Math.max(0, scrollY / way)) - fall) * (ease === 1 ? 1 : 0.14)
+    fall += (goal() - fall) * (still ? 1 : 1 - 0.86 ** (seconds * 60))
     if (fall < 0.0005) fall = 0
     const sink = -0.3 * fall, lift = 0.6 * fall
     gl!.uniform1f(at.glow, look.glow * dusk)
@@ -728,14 +763,15 @@ async function drawSky(canvas: HTMLCanvasElement) {
       gl!.useProgram(scene.made)
       gl!.uniform1f([at.time, at.aspect, at.sink][i], value)
     }
+    // Without animation there is only this one frame, so finish the land at once
+    if (still) { do trace(true); while (strip < STRIPS); do plant(); while (planted < ROWS) }
+    else if (ready && planted < ROWS) plant()
+    else for (let k = outlined === size ? 1 : 4; k > 0; k--) trace(false) // faster while there is no land yet
+    if (!ready) return // nothing can be seen yet
     gl!.useProgram(cloudy.made)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, buffer)
     gl!.viewport(0, 0, small[0], small[1])
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
-    // Without animation there is only this one frame, so finish the land at once
-    if (ease === 1) { do trace(); while (strip < STRIPS); do plant(); while (planted < ROWS) }
-    else if (ready && planted < ROWS) plant()
-    else trace()
     gl!.useProgram(traced.made)
     gl!.uniform1f(rayAt.aspect, aspect)
     gl!.uniform1f(rayAt.sink, sink)
@@ -751,17 +787,39 @@ async function drawSky(canvas: HTMLCanvasElement) {
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
   }
 
+  // A graphics card that cannot keep up gets a sky with fewer pixels, unless that does not help
+  let sharp = remembered(), sizes = [1, 1], times: number[] = [], before = 0, tried = 0, was = sharp, settled = false
+  function watch(now: number) {
+    if (before && now > before) times.push(Math.min(200, now - before))
+    before = now
+    const all = times.reduce((a, b) => a + b, 0), mean = all / times.length
+    if (times.length < 8 || all < 1500) return
+    times = []
+    if (tried && mean > tried * 0.88) { settled = true; sharp = was }
+    else if (mean > 21 && sharp > 0.3) { tried = mean; was = sharp; sharp = Math.max(0.3, sharp * Math.min(0.8, Math.max(0.5, Math.sqrt(16 / mean)))) }
+    else { settled = tried > 0; return }
+    ;[canvas.width, canvas.height] = sizes.map((v) => Math.round(v * sharp))
+    remember(sharp)
+  }
+
   let frame = 0, last = 0, once = 0
   function loop(now: number) {
-    clock += Math.min(0.1, (now - last) / 1000)
-    if (fall > 0.7) visit += Math.min(0.1, (now - last) / 1000) // the deer waits until you are there
-    last = now
-    draw(0.08)
     frame = paused() || document.hidden ? 0 : requestAnimationFrame(loop)
+    // Everything drifts slowly, so about 30 pictures a second are enough until the page is scrolled
+    const busy = !ready || strip < STRIPS || planted < ROWS
+    scenery.moving = Math.abs(goal() - fall) > 0.0004
+    if (!ready) before = 0
+    else if (!settled) watch(now)
+    if (!busy && !scenery.moving && now - last < 27) return
+    const seconds = Math.min(0.1, Math.max(0.001, (now - last) / 1000))
+    last = now
+    clock += seconds
+    if (fall > 0.7) visit += seconds // the deer waits until you are there
+    draw(seconds)
   }
   const wake = () => {
-    if (paused()) { cancelAnimationFrame(frame); frame = 0; once ||= requestAnimationFrame(() => { once = 0; draw(1) }) }
-    else if (!frame && !document.hidden) { last = performance.now(); frame = requestAnimationFrame(loop) }
+    if (paused()) { cancelAnimationFrame(frame); frame = 0; once ||= requestAnimationFrame(() => { once = 0; draw(0) }) }
+    else if (!frame && !document.hidden) { last = performance.now(); before = 0; frame = requestAnimationFrame(loop) }
   }
   let drawnAt = "", later = 0
   const resize = () => {
@@ -769,9 +827,9 @@ async function drawSky(canvas: HTMLCanvasElement) {
     if (now === drawnAt || !clientWidth || !clientHeight) return
     drawnAt = now
     const most = gl.getParameter(gl.MAX_TEXTURE_SIZE)
-    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(9e6 / (clientWidth * clientHeight)), most / clientWidth)
-    canvas.width = Math.round(clientWidth * ratio)
-    canvas.height = Math.round(clientHeight * ratio)
+    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(5e6 / (clientWidth * clientHeight)), most / clientWidth)
+    sizes = [clientWidth * ratio, clientHeight * ratio]
+    ;[canvas.width, canvas.height] = sizes.map((v) => Math.round(v * sharp))
     const share = Math.min(0.5, Math.sqrt(4e5 / (clientWidth * clientHeight)))
     small = [Math.ceil(clientWidth * share), Math.ceil(clientHeight * share)]
     gl.activeTexture(gl.TEXTURE0)
@@ -806,7 +864,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     planted = 0
     light = [0, 0, 0]
     strip = STRIPS
-    if (!frame) draw(1)
+    if (paused()) draw(0)
   }
   resize()
   wake()

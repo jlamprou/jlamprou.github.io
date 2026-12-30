@@ -1,5 +1,6 @@
 // The game's physics, what each bird sees, and the neural network that flies it.
 // A copy of env.py in the training code: the network only works if both agree.
+import { fast } from "./fast"
 
 export const DT = 1 / 60, SUBSTEPS = 3
 export const H = 1.5 // half the height of the sky, in the birds' units
@@ -42,10 +43,37 @@ function tanh(x: number) {
   return x > 0 ? y : -y
 }
 
-const me = new Float32Array(WIDE), mate = new Float32Array(MATE), each = new Float32Array(EACH), query = new Float32Array(KEY), key = new Float32Array(KEY)
-const mixed = new Float32Array(WIDE + EACH), last = new Float32Array(LAST), values = new Float32Array(K * EACH), scores = new Float32Array(K)
+// What the network reads and writes, in memory that the fast version (fast.ts) shares; room for eight at a time
+const memory = fast?.memory.buffer ?? new ArrayBuffer(2048)
+let used = 0
+const place = (n: number) => { const made = new Float32Array(memory, used, n); used += Math.ceil(n / 8) * 32; return made }
+const eyes = place(ME), me = place(WIDE), mate = place(MATE), each = place(EACH), query = place(KEY), key = place(KEY), mixed = place(WIDE + EACH), last = place(LAST), reply = place(2)
+const values = new Float32Array(K * EACH), scores = new Float32Array(K)
+
+// The fast version wants the weights in another order: for every eight neurons their biases, then their weights for each input
+const EIGHTS = LAYERS.map(([, n]) => Math.ceil(n / 8)), FAST = LAYERS.map((_, l) => LAYERS.slice(0, l).reduce((sum, [m], k) => sum + EIGHTS[k] * (m + 1) * 32, 0))
+const PACKED = LAYERS.reduce((sum, [m], k) => sum + EIGHTS[k] * (m + 1) * 32, 0), FIRST = used, ROOM = Math.floor((memory.byteLength - FIRST) / PACKED)
+const packs = new Map<number, number>()
+let source: ArrayBufferLike | undefined
+function pack(w: Float32Array) {
+  if (source !== w.buffer || packs.size >= ROOM) { source = w.buffer; packs.clear() }
+  const known = packs.get(w.byteOffset)
+  if (known !== undefined) return known
+  const start = FIRST + packs.size * PACKED, to = new Float32Array(memory, start, PACKED / 4).fill(0)
+  LAYERS.forEach(([m, n], l) => {
+    for (let i = 0; i < n; i++) {
+      const block = FAST[l] / 4 + (i >> 3) * (m + 1) * 8 + (i & 7)
+      to[block] = w[START[l] + m * n + i]
+      for (let j = 0; j < m; j++) to[block + (j + 1) * 8] = w[START[l] + i * m + j]
+    }
+  })
+  packs.set(w.byteOffset, start)
+  return start
+}
+let ordered = 0 // where the weights of the bird that thinks now begin
 function layer(w: Float32Array, l: number, x: Float32Array, y: Float32Array, bend = true) {
   const [m, n] = LAYERS[l], at = START[l]
+  if (fast) return fast.layer(ordered + FAST[l], x.byteOffset, y.byteOffset, m, n, bend ? 1 : 0)
   for (let i = 0; i < n; i++) {
     let a = w[at + m * n + i], b = 0, c = 0, d = 0, j = 0, row = at + i * m
     for (; j < m - 3; j += 4, row += 4) { a += w[row] * x[j]; b += w[row + 1] * x[j + 1]; c += w[row + 2] * x[j + 2]; d += w[row + 3] * x[j + 3] }
@@ -56,7 +84,9 @@ function layer(w: Float32Array, l: number, x: Float32Array, y: Float32Array, ben
 }
 
 export function fly(w: Float32Array, obs: Float32Array, out: Float32Array) {
-  layer(w, 0, obs, me)
+  if (fast) ordered = pack(w)
+  for (let j = 0; j < ME; j++) eyes[j] = obs[j]
+  layer(w, 0, eyes, me)
   layer(w, 2, me, query, false)
   let total = 1 // a bird may also attend to nobody
   let seen = 0
@@ -76,9 +106,9 @@ export function fly(w: Float32Array, obs: Float32Array, out: Float32Array) {
   mixed.fill(0, WIDE)
   for (let k = 0; k < seen; k++) for (let j = 0; j < EACH; j++) mixed[WIDE + j] += (scores[k] / total) * values[k * EACH + j]
   layer(w, 4, mixed, last)
-  layer(w, 5, last, out, false)
-  out[0] = clamp(out[0], -1, 1)
-  out[1] = clamp(out[1], -1, 1)
+  layer(w, 5, last, reply, false)
+  out[0] = clamp(reply[0], -1, 1)
+  out[1] = clamp(reply[1], -1, 1)
   return total
 }
 

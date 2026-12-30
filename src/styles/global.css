@@ -89,7 +89,7 @@ b, strong { font-weight: 650; }
 .fact .icon, .when .icon { color: inherit; }
 
 /* Header: the logo, the name, and a line that fills as you read down the page */
-.top { position: sticky; top: 0; z-index: 5; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(14px); }
+.top { position: sticky; top: 0; z-index: 5; padding: 0 var(--gutter); background: color-mix(in srgb, var(--bg) 93%, transparent); }
 .top::before, .top::after { content: ""; position: absolute; inset: auto 0 0; height: var(--hair); background: var(--line); }
 .top::after { height: 3px; background: linear-gradient(90deg, var(--coral), #ffc56e); transform: scaleX(0); transform-origin: left; }
 @supports (animation-timeline: scroll()) { .top::after { animation: read linear both; animation-timeline: scroll(); } }
