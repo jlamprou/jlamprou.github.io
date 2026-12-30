@@ -16,11 +16,11 @@ const champion = records.at(-1)!.best[3][3]
     <h1 class="sr">Flock</h1>
     <noscript><p class="sorry">This game needs JavaScript.</p></noscript>
     <div class="hud">
-      <span class="score"><b id="points">0</b>caught</span>
+      <span class="score">Caught <b id="points">0</b></span>
       <span class="ready"><span class="word">Dive</span><span class="dive"><span id="ready"></span></span></span>
       {[{ label: "Birds", id: "birds", names: birds, on: 3 }, { label: "Falcon", id: "falcon", names: falcons, on: 0 }].map((menu) => (
         <details class="pick" name="hud" id={`${menu.id}-level`}>
-          <summary><span class="soft">{menu.label}</span><b>{menu.names[menu.on]}</b><Icon name="down" /></summary>
+          <summary><span class="soft">{menu.label}</span><b data-fits={menu.names.join("\n")}>{menu.names[menu.on]}</b><Icon name="down" /></summary>
           <fieldset>
             <legend class="soft">{menu.id === "birds" ? "Your best minute" : <>To beat with <b id="against">{birds[3]}</b> birds</>}</legend>
             {menu.names.map((name, i) => (
@@ -29,7 +29,7 @@ const champion = records.at(-1)!.best[3][3]
           </fieldset>
         </details>
       ))}
-      <span class="versus" id="versus">Best minute: <span class="you">you <b id="best">0</b></span> <span class="them">falcon <b id="record">{records.at(-1)!.best[3][0]}</b></span> <em>You beat it!</em></span>
+      <span class="versus" id="versus"><span class="state"><span>Best minute:</span><em>You beat it!</em></span> <span class="you">you <b id="best">0</b></span> <span class="them">falcon <b id="record">{records.at(-1)!.best[3][0]}</b></span></span>
       <button id="spectate" class="btn alt" type="button" aria-pressed="false" title="My AI falcon hunts, and your pointer does nothing"><Icon name="eye" /><span>Spectate</span></button>
       <button id="sky-only" class="btn alt" type="button" title="Only the sky: everything else disappears"><Icon name="expand" /><span>Sky only</span></button>
       <a id="to-lab" class="btn alt" href="/play/lab/" title="Bring your own birds or falcon, and see the leaderboard">Lab</a>

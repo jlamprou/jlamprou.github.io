@@ -126,7 +126,7 @@ async function lab(board: Board, live: boolean) {
     world.value = known?.[0] ?? ""
     const official = known?.[0] === "Official"
     $("official").classList.toggle("off", !official)
-    $("official").textContent = official ? "The leaderboard uses this world." : "This world does not count for the leaderboard."
+    $("official").textContent = official ? "Counts for the leaderboard" : "Not for the leaderboard"
     $("back-official").hidden = official
   }
   $("back-official").addEventListener("click", () => { Object.assign(rules, OFFICIAL); show(); restart() })
@@ -309,15 +309,15 @@ async function lab(board: Board, live: boolean) {
   const badge = (g: CanvasRenderingContext2D, x: number, y: number, n: number, s: number) => { g.fillStyle = C.ink; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); write(g, String(n), x, y + s * 0.42, "center", C.sheet, s * 1.3, 700) }
   const time = (k: number) => `${(k * STEP).toFixed(1)} s`
   const WAYS: Record<Side, [string, () => string][]> = {
-    prey: [["What it will probably do", () => C.ink], ["If it did not see the falcon", () => C.red], ["If it did not see its neighbours", () => C.blue]],
+    prey: [["What it will probably do", () => C.ink], ["If blind to the falcon", () => C.red], ["If blind to neighbours", () => C.blue]],
     predator: [["What it will probably do", () => C.red], ["If bird 1 were not there", () => C.ink]],
   }
   function tellFuture() {
     const side = follow, t = told, ways = WAYS[side], box = $("futures")
-    if (box.dataset.side !== side) { box.dataset.side = side; box.replaceChildren(...ways.map(([name], k) => { const li = el("li", "", side === "prey" ? ["ink", "red dashed", "blue dashed"][k] : ["red", "ink dashed"][k]); li.append(el("span", name), el("b", "–")); return li })) }
+    if (box.dataset.side !== side) { box.dataset.side = side; box.replaceChildren(...ways.map(([name], k) => { const li = el("li", "", side === "prey" ? ["ink", "red dashed", "blue dashed"][k] : ["red", "ink dashed"][k]); const b = el("b", "–"); b.dataset.fits = side === "prey" ? "caught in 1.8 s\nno difference" : "catches 8 birds\ncatches nothing"; li.append(el("span", name), b); return li })) }
     if (!t) return
     const [now, ...rest] = t.futures, end_ = (f: typeof now) => f.path.at(-1)!, birds = (n: number) => (n ? `catches ${n} bird${n > 1 ? "s" : ""}` : "catches nothing")
-    const outcome = (f: typeof now) => (side === "predator" ? birds(f.catches.length) : f.caught ? `caught after ${time(f.caught)}` : "gets away")
+    const outcome = (f: typeof now) => (side === "predator" ? birds(f.catches.length) : f.caught ? `caught in ${time(f.caught)}` : "gets away")
     ;[now, ...rest].forEach((f, k) => {
       const same = k && !!f.caught === !!now.caught && f.catches.length === now.catches.length && Math.hypot(end_(f)[0] - end_(now)[0], end_(f)[1] - end_(now)[1]) < 0.12
       const b = box.children[k].querySelector("b")!
@@ -378,8 +378,11 @@ async function lab(board: Board, live: boolean) {
     const parts = PARTS[follow], seen = [...story].filter(([s]) => s <= at && s >= Math.max(from_, at - SPAN)).sort((a, b) => a[0] - b[0]), most = Math.max(0.5, ...seen.flatMap(([, v]) => v.how))
     rows("reasons", parts).forEach(({ c, v }, k) => spark(c, v, seen.map(([s, all]) => [s, all.how[k]]), [at - SPAN, at], most, () => C[parts[k].hue], (x) => (x < 0.1 ? "nothing" : x < 0.5 ? "a little" : x < 1.2 ? "clearly" : "a lot")))
     const [a, b, d] = read.say, f = scene.falcon, now = story.get(at - (at % 2))?.how ?? [], top = now.indexOf(Math.max(...now))
-    const why = ["because of the falcon", "because of its neighbours", "because of the edge", ""][now[top] > 0.15 ? top : 3], turn = Math.abs(a) < 0.12 ? "Flying straight on" : `Turning ${a > 0 ? "left" : "right"}${Math.abs(a) > 0.7 ? " sharply" : Math.abs(a) < 0.35 ? " a little" : ""}`
-    says("says", follow === "prey" ? `${turn}${b > 0.3 ? " and speeding up" : b < -0.3 ? " and slowing down" : ""}${why && (Math.abs(a) >= 0.12 || Math.abs(b) > 0.3) ? `, mostly ${why}` : ""}` : f.dive > 0 ? "Diving now" : f.wait > 0.05 ? `Following bird 1. It can dive again in ${f.wait.toFixed(1)} s` : `Ready to dive, ${Math.round(d * 100)}% sure`)
+    const why = ["due to the falcon", "due to its neighbours", "due to the edge", ""][now[top] > 0.15 ? top : 3], turn = Math.abs(a) < 0.12 ? "Flying straight on" : `Turning ${a > 0 ? "left" : "right"}${Math.abs(a) > 0.7 ? " sharply" : Math.abs(a) < 0.35 ? " a little" : ""}`
+    // Two lines, whatever there is to say, so that what is below stays where it is
+    const pace = b > 0.3 ? "speeding up" : b < -0.3 ? "slowing down" : "", because = why && (Math.abs(a) >= 0.12 || pace) ? why : "", more = [pace, because && `mostly ${because}`].filter(Boolean).join(", ")
+    const [first_, second] = follow === "prey" ? [turn, more] : f.dive > 0 ? ["Diving now", ""] : f.wait > 0.05 ? ["Following bird 1", `It can dive again in ${f.wait.toFixed(1)} s`] : ["Ready to dive", `${Math.round(d * 100)}% sure`]
+    says("says", first_); says("says-why", second && second[0].toUpperCase() + second.slice(1))
   }
   // Birds: a tug of war between left and right. The falcon: which birds it is after
   function drawPushes() {
@@ -495,7 +498,7 @@ async function lab(board: Board, live: boolean) {
   document.querySelectorAll<HTMLInputElement>("[name=paint]").forEach((x) => { if (x.checked) paint.value = x.value; x.addEventListener("change", () => { paint.value = x.value; legend = ""; stale = true }) })
   document.querySelectorAll<HTMLInputElement>("[name=speed]").forEach((x) => { if (x.checked) speed = +x.value; x.addEventListener("change", () => (speed = +x.value)) })
   addEventListener("keydown", (e) => { const t = e.target as HTMLElement; if ($("view-match").hidden || /^(INPUT|SELECT|BUTTON|A|SUMMARY)$/.test(t.tagName)) return; if (e.key === " ") { e.preventDefault(); play(!running) } else if (e.key === "ArrowLeft") go(at - 1); else if (e.key === "ArrowRight") { play(false); advance(); stale = true } })
-  const heads = [...document.querySelectorAll<HTMLInputElement>("[name=inside]")], look = (side: Side) => { follow = side; heads.forEach((r) => (r.checked = r.value === side)); forget(); think(); stale = true }
+  const heads = [...document.querySelectorAll<HTMLInputElement>("[name=inside]")], look = (side: Side) => { follow = side; heads.forEach((r) => (r.checked = r.value === side)); forget(); tellFuture(); think(); stale = true }
   heads.forEach((r) => r.addEventListener("change", () => look(r.value as Side)))
   // The same without a mouse: up and down go from bird to bird
   sky.addEventListener("keydown", (e) => { const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!by) return; e.preventDefault(); chosen = (chosen + by + scene.n) % scene.n; until = -1; look("prey") })

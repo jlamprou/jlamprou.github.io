@@ -32,9 +32,9 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
           <span class="versus">against</span>
           <label><span>Falcon</span><select id="pick-predator"></select></label>
           <label><span>World</span><select id="world"></select></label>
-          <button id="edit-world" class="b" type="button" aria-expanded="false" aria-controls="world-panel">Change the world</button>
-          <span id="official" class="official"></span>
-          <button id="back-official" class="b" type="button" hidden>Back to official</button>
+          <button id="edit-world" class="b" type="button" aria-expanded="false" aria-controls="world-panel" data-fits={"Change the world\nClose"}>Change the world</button>
+          <span id="official" class="official" data-fits={"Counts for the leaderboard\nNot for the leaderboard"}></span>
+          <button id="back-official" class="b keeps" type="button" hidden>Back to official</button>
         </div>
         <div id="world-panel" class="panel world" hidden><div id="rules" class="rules"></div></div>
 
@@ -51,7 +51,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
             <div class="past-bar">
               <button id="last-catch" class="b" type="button">Last catch</button>
               <div class="time"><canvas id="timeline" aria-hidden="true"></canvas><input id="time" type="range" step="1" aria-label="Moment of the match" /></div>
-              <button id="live" class="b main" type="button" hidden>Back to live</button>
+              <button id="live" class="b main keeps" type="button" hidden>Back to live</button>
             </div>
             <p id="moment" class="moment" role="status"></p>
             <div class="bar layers">
@@ -63,7 +63,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
 
           <div class="inside panel">
             <div class="row"><h2>Inside its head</h2><fieldset class="switch"><legend class="sr">Whose head</legend><label><input type="radio" name="inside" value="prey" checked />A bird</label><label><input type="radio" name="inside" value="predator" />The falcon</label></fieldset></div>
-            <section><b class="says" id="says">–</b><p class="note">Pick any animal in the match to look inside its head.</p></section>
+            <section><b class="says" id="says">–</b><p class="why" id="says-why"></p><p class="note">Pick any animal in the match to look inside its head.</p></section>
             <section><h3>The next 2 seconds</h3><canvas id="future" role="img" aria-label="Close-up of the paths it could fly"></canvas><ul id="futures" class="futures"></ul></section>
             <section><h3 id="pushes-title">What pushes it left or right</h3><ul id="pushes"></ul><p class="note" id="pushes-say"></p></section>
             <section><h3>What mattered in the last 6 seconds</h3><ul id="reasons" class="sparks"></ul><p class="note">How much its decision would change if it could not see this.</p></section>
@@ -71,9 +71,9 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
 
           <div class="stats panel">
             <div class="row"><h2>The match in numbers</h2></div>
-            <section><div class="head"><h3>Caught a minute</h3><b class="big" id="rate">–</b></div><canvas id="chart-rate"></canvas><p class="note">Average of the last 10 seconds.</p></section>
-            <section><div class="head"><h3>Birds caught in each dive</h3><b class="big" id="dives">–</b></div><canvas id="chart-dives"></canvas><p class="note">Share of dives that caught none, one, two and so on. The number is the average.</p></section>
-            <section><div class="head"><h3>How long birds last</h3><b class="big" id="half">–</b></div><canvas id="chart-life"></canvas><p class="note">Share of birds still flying after so many seconds.</p></section>
+            <section><div class="head"><h3>Caught a minute</h3><b class="big" id="rate" data-fits="188">–</b></div><canvas id="chart-rate"></canvas><p class="note">Average of the last 10 seconds.</p></section>
+            <section><div class="head"><h3>Birds caught in each dive</h3><b class="big" id="dives" data-fits="8.8">–</b></div><canvas id="chart-dives"></canvas><p class="note">Share of dives that caught none, one, two and so on. The number is the average.</p></section>
+            <section><div class="head"><h3>How long birds last</h3><b class="big" id="half" data-fits={"half by 48 s\n100% at 48 s"}>–</b></div><canvas id="chart-life"></canvas><p class="note">Share of birds still flying after so many seconds.</p></section>
             <section><h3>Flocking</h3><ul id="flocking" class="sparks"></ul></section>
             <section><h3>Full test</h3><button id="measure" class="b" type="button">Run 8 matches</button><canvas id="chart-test" hidden></canvas><p class="note" id="measured" role="status">Whole one-minute matches, played in the background.</p></section>
           </div>
