@@ -358,17 +358,18 @@ vec3 haze(vec2 p, float pale) {
   vec3 light = mix(sun, disc, moon * .6);
   return mix(c, light, exp(-length((p - vec2(aspect * place.x, .62)) * vec2(.75, 1.1)) * 2.6) * (glow * .42 + moon * .12));
 }
+float ripple(float px, float d) { return (noise(vec2(px * 7. + time * .12, floor(d * (260. - 500. * d)) * 1.7 + time * .25)) - .5) * (.004 + .06 * d); }
 vec3 wooded(vec3 c, float pale) {
   float fine0 = fwidth(uv.y), fine = fine0 / (aspect > 1. ? 1. : .7), up = 1. - fall, x = uv.x, px = (x - .5) * aspect, level = .197;
   float y1 = uv.y + up * 1.3, y2 = uv.y + up * 1.9, y3 = uv.y + up * 2.4;
-  float water = step(y1, level), wave = 0.;
-  if (water > .5) { // the lake mirrors what stands around it, broken up by long ripples
-    float d = level - y1, row = floor(d * (260. - 500. * d));
-    wave = (noise(vec2(px * 7. + time * .12, row * 1.7 + time * .25)) - .5) * (.004 + .06 * d);
-    y1 = 2. * level - y1; y2 = 2. * level - y2;
-  }
-  float rx = x + wave / aspect;
-  vec4 a = trees(rx, y1), b = trees(rx, water > .5 ? y2 + .012 : y2);
+  // The lake mirrors what stands around it, broken up by long ripples. On the way down the near bank is lower on the
+  // screen than the far shore, so it has a waterline of its own; between the two lies open water
+  float water = step(y1, level), under = step(y2, level), wave = 0., below = level - y2;
+  float shine = smoothstep(.72, .78, noise(vec2(px * 5. + time * .1, y1 * 210.))) * .22 * (glow + .4 * moon + .2) * smoothstep(0., .02, level - y1);
+  vec4 a = trees(x + (water > .5 ? ripple(px, level - y1) : 0.) / aspect, water > .5 ? 2. * level - y1 : y1);
+  if (water > .5) y1 = 2. * level - y1;
+  if (under > .5) { wave = ripple(px, below); y2 = 2. * level - y2; }
+  vec4 b = trees(x + wave / aspect, under > .5 ? y2 + .012 : y2);
   vec3 air = haze(vec2(px, y1), pale), back = pale > .5 ? mix(far, near, .75) : near;
   vec3 one = mix(air, back, pale > .5 ? .27 : .4), two = mix(air, back, pale > .5 ? (aspect > 1. ? .55 : .4) : .78), three = pale > .5 ? mix(near, back, .15) : near;
   one = mix(one, mix(air, back, pale > .5 ? .5 : .88), smoothstep(.86, 1.04, y1)); // the crowns, seen from outside
@@ -384,6 +385,7 @@ vec3 wooded(vec3 c, float pale) {
   // Mist that drifts low over the lake
   float mist = smoothstep(.12, 0., abs(y1 - .235)) * smoothstep(.3, .75, noise(vec2(px * 1.6 + time * .025, 5.)) * .7 + noise(vec2(px * 4. - time * .02, y1 * 16.)) * .35);
   c = mix(c, mix(air, light, .16), mist * .6);
+  if (water > .5 && under < .5) c = mix(mix(c, air, .12), light, shine);
   float camp = min(aspect * .33, .92), ground = .2 + .07 * smoothstep(.45, 1., camp / max(.36, aspect * .5));
   float small = aspect > 1. ? 1. : .7;
   vec2 f = vec2(px + wave - camp + .155 * small, y2 - ground - .006) / small;
@@ -417,15 +419,11 @@ vec3 wooded(vec3 c, float pale) {
     c = mix(c, mix(ember, flame, .5), clamp((.0017 * (1. - t) - length(q)) / fine + .5, 0., 1.) * step(.001, 1. - t) * fire);
   }
   c += ember * exp(-length(f) * 7.) * .3 * flick * fire * (1. - pale);
-  if (water > .5) { // and catches some light of its own
-    float d = level - (2. * level - y1), glint = smoothstep(.72, .78, noise(vec2(px * 5. + time * .1, (uv.y + up * 1.3) * 210.)));
-    c = mix(mix(c, air, .12), light, glint * .22 * (glow + .4 * moon + .2) * smoothstep(0., .02, y1 - level));
-  }
+  if (under > .5) c = mix(mix(c, air, .12), light, shine); // the water catches some light of its own
   // Rings on the water where the deer drinks
-  float below = level - uv.y - up * 1.3;
   if (water > .5 && bow > .9) for (float k = 0.; k < 3. * float(once); k++) {
     float t = fract(time * .45 + k / 3.), away = length(vec2(px - stag - size * .56, (below - .006) * 4.5));
-    c = mix(c, mix(air, light, .5), clamp((.0016 - abs(away - .075 * t)) / fine0 + .5, 0., 1.) * (1. - t) * .7);
+    c = mix(c, mix(air, light, .5), clamp((.0016 - abs(away - .075 * t)) / fine0 + .5, 0., 1.) * (1. - t) * .7 * (under > .5 ? 1. : 1. - b.g));
   }
   // Something long swims up to the deer under the water. It leaves a wake, and for a moment it looks out.
   // In a quiet round it only passes by, far away
