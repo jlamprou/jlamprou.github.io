@@ -45,6 +45,22 @@ function paintPage() {
   })
 }
 
+// Until the sky is drawn (scripts/sky.ts), the page shows a picture of the last one, or else its colours:
+// the top, the middle, the horizon, and the land far away and close by, as in SKIES there
+const SKY_COLOURS = {
+  dark: { dawn: "#10123a #35265c #834867 #5d3a78 #0e0a22", day: "#0f1f4a #25407a #4e5f92 #2f4a8c #0a1130", dusk: "#120a2c #41175a #9e394c #7d2549 #12061c", night: "#050616 #101438 #2b2f66 #282c6e #05060f" },
+  light: { dawn: "#f4effc #fff4ee #ffd9c8 #eba5a2 #a8606f", day: "#dcecfb #f0f7fd #fdf0e6 #93b8dc #4d7aa6", dusk: "#f0e4f6 #ffeae4 #ffc6ae #f09a80 #a5505c", night: "#e2e2f4 #eeecf9 #f3eaf3 #aaa4d6 #6a64a0" },
+}
+function paintSky() {
+  const root = document.documentElement, dark = root.classList.contains("dark"), { from, to, t } = skyTime(), set = SKY_COLOURS[dark ? "dark" : "light"]
+  const a = set[from].split(" "), b = set[to].split(" ")
+  const [top, mid, low, far, near] = a.map((v, i) => `rgb(${[1, 3, 5].map((k) => Math.round(parseInt(v.slice(k, k + 2), 16) * (1 - t) + parseInt(b[i].slice(k, k + 2), 16) * t)).join(" ")})`)
+  let last = null
+  try { last = JSON.parse(sessionStorage.getItem("sky")) } catch { /* storage is blocked */ }
+  const same = last && last.dark === dark && Date.now() - last.when < 12e5 && Math.abs(last.aspect / (innerWidth / innerHeight) - 1) < 0.03 && !location.search.includes("hour=")
+  root.style.setProperty("--sky", `${same ? `url(${last.picture}), ` : ""}linear-gradient(to top, ${near}, ${near} 7%, ${far} 23%, ${low} 27%, ${mid} 46%, ${top})`)
+}
+
 function changeTheme() {
   const element = document.documentElement
   const theme = element.classList.contains("dark") ? "light" : "dark"
@@ -116,5 +132,11 @@ window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", pre
 
 preloadTheme()
 paintPage()
-new MutationObserver(paintPage).observe(document.documentElement, { attributeFilter: ["class"] })
+paintSky()
+// From page to page there is no big entrance, only on arrival
+if (document.referrer.startsWith(location.origin + "/")) document.documentElement.classList.add("hop")
+new MutationObserver(() => {
+  paintPage()
+  if (document.documentElement.style.getPropertyValue("--sky") !== "none") paintSky() // sky.ts takes it away once it has drawn
+}).observe(document.documentElement, { attributeFilter: ["class"] })
 setInterval(paintPage, 60000)

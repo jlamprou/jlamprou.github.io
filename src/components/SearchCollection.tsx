@@ -13,6 +13,7 @@ type Project = {
 type Props = {
   tags: string[]
   projects: Project[]
+  icons: { calendar: string; star: string } // drawn in the page itself, see icons.ts
 }
 
 export default function SearchCollection(props: Props) {
@@ -47,11 +48,11 @@ export default function SearchCollection(props: Props) {
           <For each={shown()}>
             {(project) => (
               <li>
-                <div class="when"><svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar" /></svg>{project.year}</div>
+                <div class="when"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.calendar} />{project.year}</div>
                 <a class="go" href={project.href}>
                   <h3>{project.title}</h3>
                   <p class="soft" style={{ "margin-top": "6px", "max-width": "68ch" }}>{project.summary}</p>
-                  <Show when={project.note}><p class="fact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#star" /></svg>{project.note}</p></Show>
+                  <Show when={project.note}><p class="fact"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.star} />{project.note}</p></Show>
                 </a>
               </li>
             )}

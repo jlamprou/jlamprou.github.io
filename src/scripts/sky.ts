@@ -9,6 +9,8 @@ const HASH = `#version 300 es
 precision highp float;
 in vec2 uv; out vec4 color;
 uniform float time, aspect, sink;
+// Always 1, but the compiler does not know that. On Windows it writes loops out in full if it can, which takes long
+uniform int once;
 // With whole numbers, so that every graphics card gives the same value on both sides of a border
 float hash(vec2 p) {
   uvec2 v = uvec2(ivec2(floor(p)) + 40000) * uvec2(1597334677u, 3812015801u);
@@ -41,8 +43,8 @@ float hills(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 2; i++) { v += a
 // Rounded pillars of rock standing close together, like Montserrat's
 float pillars(vec2 p, float row) {
   vec2 at = floor(p); float top = 0.;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 cell = at + vec2(i, j), mid = cell + .5 + .36 * (vec2(hash(cell + row), hash(cell + row + 40.)) - .5) * 2.;
+  for (int i = 0; i < 9 * once; i++) {
+    vec2 cell = at + vec2(i % 3 - 1, i / 3 - 1), mid = cell + .5 + .36 * (vec2(hash(cell + row), hash(cell + row + 40.)) - .5) * 2.;
     float wide = .46 + .26 * hash(cell + row + 80.), d = length(p - mid) / wide;
     top = max(top, (.3 + .7 * hash(cell + row + 120.)) * pow(max(0., 1. - d * d * d * d), .5));
   }
@@ -55,17 +57,26 @@ vec2 land(vec2 p) {
   // The main range climbs towards the sun and then breaks off; a lower one stands far behind it
   float along = (p.x + 1.4) / 6.2, body = smoothstep(1., .25, length(vec2(along, (p.y - 14.5) / 2.6)) + .25 * (noise(p * .7 + 30.) - .5));
   float rise = mix(.35, 1.25, smoothstep(-1., .55, along)) * (.7 + .5 * noise(vec2(p.x * .75, 7.)));
-  float stone = max(pillars(p * vec2(1.7, 1.1), 1.), max(pillars(p * vec2(2.9, 1.7), 7.) * .8, pillars(p * vec2(1., .8), 13.) * .75));
+  float stone = 0., distant = 0.;
+  for (int i = 0; i < 4 * once; i++) {
+    vec4 kind = i == 0 ? vec4(1.7, 1.1, 1., 1.) : i == 1 ? vec4(2.9, 1.7, 7., .8) : i == 2 ? vec4(1., .8, 13., .75) : vec4(1.1, .7, 21., 1.);
+    float top = pillars(p * kind.xy, kind.z) * kind.w;
+    if (i < 3) stone = max(stone, top); else distant = top;
+  }
   h += body * .35 + smoothstep(.12, .75, body) * rise * (.55 + 1.55 * stone);
   float rock = smoothstep(.1, .3, body);
   vec2 q = (p - vec2(-17., 27.)) / vec2(9., 3.); body = smoothstep(1., .3, length(q) + .3 * (noise(p * .5) - .5));
-  h += body * (.7 + 2.1 * pillars(p * vec2(1.1, .7), 21.) * (.5 + .6 * noise(vec2(p.x * .4, 2.))));
+  h += body * (.7 + 2.1 * distant * (.5 + .6 * noise(vec2(p.x * .4, 2.))));
   rock = max(rock, smoothstep(.1, .3, body));
   return vec2(h, rock);
 }
 void main() {
-  float z = away(uv.y), e = .0016 * z; vec2 p = vec2(side(uv.x) * z / LENS, z), h = land(p);
-  color = vec4(h.x, (land(p + vec2(e, 0)).x - h.x) / e, (land(p + vec2(0, e)).x - h.x) / e, h.y);
+  float z = away(uv.y), e = .0016 * z; vec2 p = vec2(side(uv.x) * z / LENS, z); vec3 high; float rock = 0.;
+  for (int i = 0; i < 3 * once; i++) {
+    vec2 h = land(p + (i == 0 ? vec2(0.) : i == 1 ? vec2(e, 0.) : vec2(0., e)));
+    if (i == 0) { high.x = h.x; rock = h.y; } else if (i == 1) high.y = h.x; else high.z = h.x;
+  }
+  color = vec4(high.x, (high.yz - high.x) / e, rock);
 }`
 
 const FIR = `float fir(vec2 q, float wild) { // one tree: 1 tall, foot at 0, branches in steps
@@ -79,7 +90,7 @@ const FIR = `float fir(vec2 q, float wild) { // one tree: 1 tall, foot at 0, bra
 const LAND = `${SPACE}
 uniform vec3 sunward;
 uniform sampler2D heights;
-vec4 ground(vec2 p) { return texture(heights, vec2((p.x * LENS / p.y + aspect * .24 - .30) / aspect + .5, log(p.y / NEAR) / DEEP)); }
+vec4 ground(vec2 p) { return textureLod(heights, vec2((p.x * LENS / p.y + aspect * .24 - .30) / aspect + .5, log(p.y / NEAR) / DEEP), 0.); }
 // In front of the mountain: flat layers of forest, each nearer one darker and with bigger trees.
 // They dip towards the sun, so that the valley frames it.
 float edge(float x, float k) {
@@ -89,14 +100,11 @@ float edge(float x, float k) {
 }
 ${FIR}
 float forest(vec2 p, float k, float tall) {
-  float cell = tall * .34, i = floor(p.x / cell), hit = step(p.y, edge(p.x, k));
-  if (hit > .5 || p.y > edge(p.x, k) + tall * 1.7) return hit;
-  for (float n = i - 1.; n <= i + 1.; n++) {
-    float a = hash(vec2(n, 60. + k)), b = hash(vec2(n, 70. + k)), x = (n + .2 + .6 * b) * cell;
-    float thick = smoothstep(.25, .7, noise(vec2(x * 5. + 3. * k, 20. + k)));
-    if (a > .35 + .6 * thick) continue;
-    float size = tall * (.5 + .75 * b * (.5 + thick));
-    hit = max(hit, fir((p - vec2(x, edge(x, k) - .002)) / size, b));
+  float cell = tall * .34, first = floor(p.x / cell) - 1., foot = edge(p.x, k), hit = step(p.y, foot);
+  if (hit < .5 && p.y < foot + tall * 1.7) for (int i = 0; i < 3 * once; i++) {
+    float n = first + float(i), a = hash(vec2(n, 60. + k)), b = hash(vec2(n, 70. + k)), x = (n + .2 + .6 * b) * cell;
+    float thick = smoothstep(.25, .7, noise(vec2(x * 5. + 3. * k, 20. + k))), size = tall * (.5 + .75 * b * (.5 + thick));
+    hit = max(hit, fir((p - vec2(x, edge(x, k) - .002)) / size, b) * step(a, .35 + .6 * thick));
   }
   return hit;
 }
@@ -121,42 +129,41 @@ vec4 front(vec2 p) {
     hit = max(hit, bird);
   }
   if (hit > .5) return vec4(0., .5, 0., 1.);
-  for (int i = 0; i < 5; i++) {
-    float k = float(i), tall = i == 0 ? .1 : i == 1 ? .068 : i == 2 ? .046 : i == 3 ? .03 : .017;
-    if (i == 3) { // a hermitage on the hill, with a light in the window
-      float x = aspect * .24 - .17, g = edge(x, 3.) + .004; vec2 q = p - vec2(x, g);
-      float house = max(box(q, vec2(0., .006), vec2(.014, .012)), step(abs(q.x) * .55 + q.y, .0265) * step(.017, q.y) * step(abs(q.x), .0165));
-      house = max(house, max(box(q, vec2(-.0165, .014), vec2(.0048, .022)), step(abs(q.x + .0165) * 1.6 + q.y, .0455) * step(.035, q.y)));
-      if (max(box(q, vec2(.003, .009), vec2(.0021, .0035)), box(q, vec2(-.0165, .027), vec2(.0014, .003))) > .5) return vec4(1., 1., .02, 1.);
-      if (house > .5) return vec4(0., .5, .33, 1.);
-    }
-    if (forest(p, k, tall) > .5) return vec4(0., .5, .05 + .115 * k + .07 * smoothstep(0., .07, edge(p.x, k) - y), 1.);
+  float k = 9.;
+  for (int i = 0; i < 5 * once; i++) if (forest(p, float(i), i == 0 ? .1 : i == 1 ? .068 : i == 2 ? .046 : i == 3 ? .03 : .017) > .5) { k = float(i); break; }
+  // A hermitage on the hill behind the third layer, with a light in the window
+  float x = aspect * .24 - .17; vec2 q = p - vec2(x, edge(x, 3.) + .004);
+  if (k > 2.5 && abs(q.x) < .03 && abs(q.y) < .06) {
+    float house = max(box(q, vec2(0., .006), vec2(.014, .012)), step(abs(q.x) * .55 + q.y, .0265) * step(.017, q.y) * step(abs(q.x), .0165));
+    house = max(house, max(box(q, vec2(-.0165, .014), vec2(.0048, .022)), step(abs(q.x + .0165) * 1.6 + q.y, .0455) * step(.035, q.y)));
+    if (max(box(q, vec2(.003, .009), vec2(.0021, .0035)), box(q, vec2(-.0165, .027), vec2(.0014, .003))) > .5) return vec4(1., 1., .02, 1.);
+    if (house > .5) return vec4(0., .5, .33, 1.);
   }
-  return vec4(0.);
+  return k > 8. ? vec4(0.) : vec4(0., .5, .05 + .115 * k + .07 * smoothstep(0., .07, edge(p.x, k) - y), 1.);
 }
 vec4 look(vec2 at) {
   vec4 near = front(vec2((at.x - .5) * aspect, at.y * TALL));
   if (near.a > .5) return near;
   float slope = (at.y * TALL - HORIZON) / LENS, a = 0., b = -1.;
-  for (int i = 1; i <= 420; i++) {
+  for (int i = 1; i <= 420 * once; i++) {
     float v = float(i) / 420.;
-    if (texture(heights, vec2(at.x, v)).r > EYE + slope * away(v)) { b = v; break; }
+    if (textureLod(heights, vec2(at.x, v), 0.).r > EYE + slope * away(v)) { b = v; break; }
     a = v;
   }
   if (b < 0.) return vec4(0.);
-  for (int i = 0; i < 6; i++) { float m = (a + b) * .5; if (texture(heights, vec2(at.x, m)).r > EYE + slope * away(m)) b = m; else a = m; }
+  for (int i = 0; i < 6 * once; i++) { float m = (a + b) * .5; if (textureLod(heights, vec2(at.x, m), 0.).r > EYE + slope * away(m)) b = m; else a = m; }
   float z = away(b); vec3 spot = vec3(side(at.x) * z / LENS, EYE + slope * z, z);
-  vec4 g = texture(heights, vec2(at.x, b));
+  vec4 g = textureLod(heights, vec2(at.x, b), 0.);
   vec3 n = normalize(vec3(-g.g, 1., -g.b));
 
   float lit = 1.;
-  for (int i = 0; i < 60; i++) {
+  for (int i = 0; i < 60 * once; i++) {
     float t = .015 * z * pow(1.075, float(i)) - .012 * z; vec3 q = spot + sunward * t;
     lit = min(lit, .5 + 9. * (q.y - ground(q.xz).r + .012) / t);
     if (lit < 0. || q.y > 4.2) break;
   }
   float open = 0.;
-  for (int i = 0; i < 10; i++) { float w = float(i) * 2.4, l = .06 + .07 * float(i); open += clamp(.5 - (ground(spot.xz + l * vec2(cos(w), sin(w))).r - spot.y) / l * .5, 0., 1.); }
+  for (int i = 0; i < 10 * once; i++) { float w = float(i) * 2.4, l = .06 + .07 * float(i); open += clamp(.5 - (ground(spot.xz + l * vec2(cos(w), sin(w))).r - spot.y) / l * .5, 0., 1.); }
   open = pow(open / 10., 1.3);
   // Few, clean tones: shadow, half light and full light, with narrow borders between them
   float sun = max(0., dot(n, sunward)) * smoothstep(.2, .8, lit);
@@ -167,7 +174,7 @@ vec4 look(vec2 at) {
 }
 void main() {
   vec2 px = vec2(dFdx(uv.x), dFdy(uv.y)); vec4 sum = vec4(0.);
-  for (int i = 0; i < 4; i++) sum += look(uv + px * (vec2(i & 1, i >> 1) * .5 - .25 + vec2(.12, -.12) * (i == 0 || i == 3 ? 1. : -1.)));
+  for (int i = 0; i < 4 * once; i++) sum += look(uv + px * (vec2(i & 1, i >> 1) * .5 - .25 + vec2(.12, -.12) * (i == 0 || i == 3 ? 1. : -1.)));
   color = vec4(sum.rgb / max(sum.a, 1.), sum.a / 4.);
 }`
 
@@ -195,7 +202,7 @@ float crown(vec2 p, float size, float wild) {
   vec2 q = p / size; float x = abs(q.x), part = 0.;
   if (q.y < -.12 || q.y > 1.) return 0.;
   q.y += .012 * noise(vec2(q.x * 34., wild * 90.)) - .006;
-  for (float n = 0.; n < 2.; n++) {
+  for (float n = 0.; n < 2. * float(once); n++) {
     float hang = q.y + x * (.42 - .16 * n) + x * x * .5 * n, v = hang * 9. + wild * 3. + n * .5, at = floor(v), up = fract(v);
     float reach = (.27 - .05 * n) * (.82 + .36 * hash(vec2(at + n * 30. + step(0., q.x) * 9., wild * 77.)));
     part = max(part, step(x, max(0., 1.02 - (at + .3 - wild * 3. - n * .5) / 9.) * reach * pow(1. - up, .75) + .008) * step(0., hang) * step(x, .003 + .4 * (1. - q.y)));
@@ -229,7 +236,7 @@ vec4 trees(vec2 p) {
     float foot = .72 + .22 * b, size = .55 + .25 * a, lean = at + .012 * sin(y * 3. + b * 9.);
     if (y > foot - .15) hit.g = max(hit.g, crown(p - vec2(lean, foot), size, b));
     hit.g = max(hit.g, step(abs(x - lean), (.0075 + .007 * a) * (1.25 - .4 * y) + .012 * exp(-(y - .2) * 28.)) * step(y, foot + .1) * step(.19, y));
-    if (y > .36 && y < .82 && abs(x - at) < .16) for (float k = 0.; k < 4.; k++) { // dead branches below the crown
+    if (y > .36 && y < .82 && abs(x - at) < .16) for (float k = 0.; k < 4. * float(once); k++) { // dead branches below the crown
       float s = hash(vec2(n, 20. + k)), v = .4 + .09 * k + .05 * s, d = (x - lean) * (s > .5 ? 1. : -1.);
       vec2 o = vec2(d, y - v), tip = vec2(.04 + .05 * s, .012 + .02 * s);
       hit.g = max(hit.g, max(line(o, vec2(0.), tip, .0035, .001), line(o, tip * .55, tip * .55 + vec2(.018, .02), .002, .0008)));
@@ -280,7 +287,7 @@ vec4 trees(vec2 p) {
 }
 void main() {
   vec2 px = vec2(dFdx(uv.x), dFdy(uv.y)); vec4 sum = vec4(0.);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 4 * once; i++) {
     vec2 at = uv + px * (vec2(i & 1, i >> 1) * .5 - .25 + vec2(.12, -.12) * (i == 0 || i == 3 ? 1. : -1.));
     sum += trees(vec2((at.x - .5) * aspect, at.y * ${WOOD.toFixed(2)}));
   }
@@ -296,25 +303,20 @@ void main() {
   float high = aspect < .8 ? .6 : .74;
   vec2 p = vec2((uv.x - .5) * aspect, uv.y + sink), s = moon > .5 ? vec2(aspect * .27, high) : vec2(aspect * place.x, min(place.y, high));
   float light = 0., all = 0.;
-  for (int i = 0; i < 56; i++) {
+  for (int i = 0; i < 56 * once; i++) {
     float t = (float(i) + .5) / 56.;
     vec2 q = mix(s, p, t), at = vec2(q.x / aspect + .5, q.y - sink);
     float weight = 1.3 - t;
-    light += weight * (1. - texture(land, vec2(at.x, (q.y - lift) / .5)).a * step(q.y - lift, .5)) * (1. - .9 * smoothstep(.1, .7, texture(cloudy, at).r));
+    light += weight * (1. - textureLod(land, vec2(at.x, (q.y - lift) / .5), 0.).a * step(q.y - lift, .5)) * (1. - .9 * smoothstep(.1, .7, textureLod(cloudy, at, 0.).r));
     all += weight;
   }
   color = vec4(light / all, 0., 0., 1.);
 }`
 
-// Everything with an edge is drawn at the full resolution of the screen.
+// Everything with an edge is drawn at the full resolution of the screen. A page opens with the sky and the hills
+// alone: the wood below them takes the graphics driver much longer to prepare, and nobody sees it yet.
 // fall goes from 0, up in the sky, to 1, down at the lake
-const SCENE = `${HASH}
-uniform float glow, stars, moon, veil, lift, fall, phase, day;
-uniform vec2 place;
-uniform vec3 top, mid, low, sun, disc, far, near;
-uniform sampler2D cloudy, land, rays, wood;
-vec4 trees(float x, float y) { return y > ${WOOD.toFixed(2)} ? vec4(0.) : texture(wood, vec2(x, max(y, 0.) / ${WOOD.toFixed(2)})); }
-float cover(float inside) { return clamp(inside / max(fwidth(inside), 1e-6) + .5, 0., 1.); }
+const BELOW = `vec4 trees(float x, float y) { return y > ${WOOD.toFixed(2)} ? vec4(0.) : texture(wood, vec2(x, max(y, 0.) / ${WOOD.toFixed(2)})); }
 ${SHORE}
 // The deer, facing right, one unit tall: how far a point is inside it. bow goes from 0 (looks around) to 1 (drinks)
 float rod(vec2 p, vec2 a, vec2 b, float w, float v) { vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return mix(w, v, t) - length(p - a - d * t); }
@@ -334,7 +336,7 @@ float deer(vec2 q, float bow, float walk, float pace) {
   d = max(d, rod(q, neck, top, .095, .05));
   float nod = -.8 * bow; q = mat2(cos(nod), -sin(nod), sin(nod), cos(nod)) * (q - top) + vec2(.35, .97); // the head, in its own frame
   d = max(d, max(rod(q, vec2(.35, .98), vec2(.52, .91), .055, .026), rod(q, vec2(.32, 1.), vec2(.22, 1.06 + .03 * step(.7, noise(vec2(time * 1.3, 8.)))), .03, .006)));
-  for (float i = 0.; i < 2.; i++) { // antlers
+  for (float i = 0.; i < 2. * float(once); i++) { // antlers
     vec2 a = vec2(.34 + .03 * i, 1.02), e = a + mix(vec2(-.13, .16), vec2(.02, .2), i), f = e + mix(vec2(-.01, .18), vec2(.12, .13), i);
     d = max(d, max(rod(q, a, e, .017, .014), rod(q, e, f, .014, .006)));
     d = max(d, rod(q, mix(a, e, .45), mix(a, e, .45) + vec2(.09, .09), .012, .005));
@@ -394,14 +396,14 @@ vec3 wooded(vec3 c, float pale) {
     c = mix(c, two, clamp(deer(q, bow, hurry, there * abs(beach - home) / size * 9.) * size * abs(way) / fine0 + .5, 0., 1.));
   }
   // The fire: three flat flames inside each other that never stand still, and sparks
-  for (float k = 0.; k < 3.; k++) {
+  for (float k = 0.; k < 3. * float(once); k++) {
     float high = (.058 - .017 * k) * (.82 + .3 * noise(vec2(time * 2.6, k * 7.))), v = f.y / high;
     if (v < -.05 || v > 1.) continue;
     float bend = (noise(vec2(time * 1.9 - v * 1.6, 3.)) - .5) * .026 * v * v, lick = 1. + .45 * (noise(vec2(v * 3.5 - time * 3., k * 5. + step(0., f.x))) - .5);
     float wide = (.0185 - .0052 * k) * pow(max(0., v + .05), .45) * pow(1. - v, .8) * 1.7 * lick;
     c = mix(c, k == 0. ? ember * vec3(1., .8, .7) : k == 1. ? mix(ember, flame, .55) : vec3(1., .93, .7), clamp((wide - abs(f.x - bend)) / fine + .5, 0., 1.));
   }
-  for (float k = 0.; k < 6.; k++) {
+  for (float k = 0.; k < 6. * float(once); k++) {
     float t = fract(time * .22 + k * .37), s = hash(vec2(k, floor(time * .22 + k * .37)));
     vec2 q = f - vec2((s - .5) * .03 + .014 * sin(t * 7. + k * 2.), .04 + .17 * t);
     c = mix(c, mix(ember, flame, .5), clamp((.0017 * (1. - t) - length(q)) / fine + .5, 0., 1.) * step(.001, 1. - t) * fire);
@@ -413,7 +415,7 @@ vec3 wooded(vec3 c, float pale) {
   }
   // Rings on the water where the deer drinks
   float below = level - uv.y - up * 1.3;
-  if (water > .5 && bow > .9) for (float k = 0.; k < 3.; k++) {
+  if (water > .5 && bow > .9) for (float k = 0.; k < 3. * float(once); k++) {
     float t = fract(time * .45 + k / 3.), away = length(vec2(px - stag - size * .56, (below - .006) * 4.5));
     c = mix(c, mix(air, light, .5), clamp((.0016 - abs(away - .075 * t)) / fine0 + .5, 0., 1.) * (1. - t) * .7);
   }
@@ -427,7 +429,7 @@ vec3 wooded(vec3 c, float pale) {
       float u = clamp(back, 0., 1.), body = .019 * small * pow(u + .02, .35) * sqrt(min(1., u * 22.)) * pow(1. - u, .7) * (1. + .3 * sin(u * 16. - time * 2.));
       float coil = v - .007 * u * sin(u * 11. - time * 2.6);
       c = mix(c, pale > .5 ? mix(near, c, .25) : near * .7, clamp((body - abs(coil)) / (fine0 * 3.) + .5, 0., 1.) * step(0., back) * step(back, 1.) * .62 * seen);
-      for (float k = 0.; k < 3.; k++) { // the wake: lines that spread out behind it
+      for (float k = 0.; k < 3. * float(once); k++) { // the wake: lines that spread out behind it
         float o = back - .02 - .16 * k, wide = .008 + .05 * o, thin = .0011 * (1. - .22 * k) * smoothstep(1.35, .2, o);
         float broken = smoothstep(.3, .5, noise(vec2(px * 16. + k * 5., time * .8 + k)));
         c = mix(c, mix(air, light, .6), clamp((thin - abs(abs(v) - wide)) / fine0 + .5, 0., 1.) * step(0., o) * broken * seen * .75);
@@ -450,10 +452,10 @@ vec3 wooded(vec3 c, float pale) {
   c += vec3(1., .85, .45) * (smoothstep(.035, .012, length(q)) + .22 * exp(-length(q) * 14.)) * fly;
   c = mix(c, three, trees(x, y3).b);
   // Leaves tumble down from the crowns, the nearest ones largest. Those that land on the lake float for a while
-  for (float k = 0.; k < 3.; k++) {
+  for (float k = 0.; k < 3. * float(once); k++) {
     float apart = .19 + .11 * k, y = uv.y + up * (1.5 + .4 * k), big = (.0075 + .004 * k) * (aspect > 1. ? 1. : .8), n0 = floor(px / apart);
-    for (float n = n0 - 1.; n <= n0 + 1.; n++) {
-      float h = hash(vec2(n, 110. + k)), turns = time * (.045 + .018 * k) * (.75 + .5 * h) + h * 7., t = fract(turns), g = hash(vec2(n + 50. * k, floor(turns) + 200.));
+    for (int i = 0; i < 3 * once; i++) {
+      float n = n0 + float(i) - 1., h = hash(vec2(n, 110. + k)), turns = time * (.045 + .018 * k) * (.75 + .5 * h) + h * 7., t = fract(turns), g = hash(vec2(n + 50. * k, floor(turns) + 200.));
       if (g < .25) continue;
       float land = level - .02 - .05 * k - .05 * g, high = mix(1.08, land - .32, t), rest = smoothstep(land + .015, land, high);
       vec2 l = vec2(px - (n + g) * apart - .035 * sin(t * 13. + h * 9.) * (1. - rest) - .02 * t, y - max(high, land));
@@ -465,7 +467,14 @@ vec3 wooded(vec3 c, float pale) {
     }
   }
   return c;
-}
+}`
+const SCENE = (below: boolean) => `${HASH}
+uniform float glow, stars, moon, veil, lift, fall, phase, day;
+uniform vec2 place;
+uniform vec3 top, mid, low, sun, disc, far, near;
+uniform sampler2D cloudy, land, rays, wood;
+float cover(float inside) { return clamp(inside / max(fwidth(inside), 1e-6) + .5, 0., 1.); }
+${below ? BELOW : ""}
 void main() {
   float y = uv.y + sink; // the sky, which rises slowly as you scroll down; the land rises faster (lift)
   float high = aspect < .8 ? .6 : .74; // below the scores on a phone
@@ -511,7 +520,7 @@ void main() {
   float air_light = beam * beam * mix(1., g.b * .8, g.a);
   c = mix(c, sun, air_light * exp(-d * 2.6) * glow * .5);
   c = mix(c, disc, air_light * exp(-length(m) * 3.2) * moon * .12);
-  if (fall > .001) c = wooded(c, pale);
+  ${below ? "if (fall > .001) c = wooded(c, pale);" : ""}
   color = vec4(c + (hash(gl_FragCoord.xy) - .5) / 160., 1.);
 }`
 
@@ -565,6 +574,7 @@ export const scenery: { look?: Look; light: [number, number]; sink: number; rise
 let awake = () => {}
 // How sharp the sky can be on this computer, for the next page
 const remembered = () => { try { return Math.min(1, Math.max(0.3, +(sessionStorage.getItem("sharp") ?? 1) || 1)) } catch { return 1 } }
+const lastSky = () => { try { return JSON.parse(sessionStorage.getItem("sky") ?? "null") as { clock: number; when: number } | null } catch { return null } }
 const remember = (value: number) => { try { sessionStorage.setItem("sharp", String(value)) } catch { /* the next page finds out by itself */ } }
 const quiet = matchMedia("(prefers-reduced-motion: reduce)"), paused = () => (kept("motion") ? kept("motion") === "off" : quiet.matches)
 export function startSky(canvas: HTMLCanvasElement) {
@@ -594,11 +604,28 @@ async function drawSky(canvas: HTMLCanvasElement) {
     gl.linkProgram(made)
     return { made, at: (name: string) => gl.getUniformLocation(made, name) }
   }
-  const cloudy = program(CLOUDS), traced = program(RAYS), heights = program(HEIGHTS), land = program(LAND), scene = program(SCENE), wood = program(TREES)
-  // The graphics driver builds all six at the same time. Asking for the result too early would hold up the page
-  const built = [cloudy, traced, heights, land, scene, wood], side = gl.getExtension("KHR_parallel_shader_compile")
-  if (side) for (let k = 0; k < 600 && !gl.isContextLost() && !built.every((p) => gl.getProgramParameter(p.made, side.COMPLETION_STATUS_KHR)); k++) await new Promise((r) => setTimeout(r, 16))
-  if (built.some((p) => !gl.getProgramParameter(p.made, gl.LINK_STATUS))) return
+  // The graphics driver works on them while the page goes on. Asking for the result too early would hold everything up:
+  // in Firefox for seconds, because it cannot tell when it is done. There a marker follows the work, and comes back after it
+  const side = gl.getExtension("KHR_parallel_shader_compile")
+  let building = false // and nothing may be drawn meanwhile: the picture would wait for it, and the whole page for the picture
+  async function build(...sources: string[]) {
+    building = !side
+    const made = sources.map(program), marker = side ? null : gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    gl!.flush()
+    const busy = () => marker ? gl!.clientWaitSync(marker, 0, 0) === gl!.TIMEOUT_EXPIRED : !made.every((p) => gl!.getProgramParameter(p.made, side!.COMPLETION_STATUS_KHR))
+    for (let k = 0; k < 600 && !gl!.isContextLost() && (!k || busy()); k++) await new Promise((r) => setTimeout(r, 16))
+    building = false
+    if (made.some((p) => !gl!.getProgramParameter(p.made, gl!.LINK_STATUS))) return
+    for (const p of made) {
+      gl!.useProgram(p.made)
+      gl!.uniform1i(p.at("once"), 1)
+    }
+    return made
+  }
+  const first = await build(CLOUDS, RAYS, HEIGHTS, LAND, SCENE(false))
+  if (!first) return
+  const [cloudy, traced, heights, land] = first
+  let scene = first[4], wood: typeof scene | undefined
   const texture = (unit: number, filter: number) => {
     const t = gl.createTexture()
     gl.activeTexture(gl.TEXTURE0 + unit)
@@ -612,14 +639,24 @@ async function drawSky(canvas: HTMLCanvasElement) {
   const heightTexture = texture(3, gl.LINEAR), heightBuffer = gl.createFramebuffer()
   const rayTexture = texture(2, gl.LINEAR), rayBuffer = gl.createFramebuffer()
   const woodTexture = texture(4, gl.LINEAR), woodBuffer = gl.createFramebuffer()
-  for (const p of [traced, scene]) {
-    gl.useProgram(p.made)
-    gl.uniform1i(p.at("cloudy"), 0)
-    gl.uniform1i(p.at("land"), 1)
+  let at: Record<string, WebGLUniformLocation | null> = {}
+  function use(p: typeof scene) {
+    gl!.useProgram(p.made)
+    for (const [k, name] of ["cloudy", "land", "rays", "heights", "wood"].entries()) if (k !== 3) gl!.uniform1i(p.at(name), k)
+    if (p === traced) return
+    scene = p
+    at = Object.fromEntries(["time", "aspect", "sink", "glow", "stars", "moon", "veil", "lift", "fall", "phase", "day", "place", ...COLOURS].map((name) => [name, p.at(name)]))
   }
-  gl.uniform1i(scene.at("rays"), 2)
-  gl.uniform1i(scene.at("wood"), 4)
-  const at = Object.fromEntries(["time", "aspect", "sink", "glow", "stars", "moon", "veil", "lift", "fall", "phase", "day", "place", ...COLOURS].map((name) => [name, scene.at(name)]))
+  use(traced)
+  use(scene)
+  // Once the page is there: the wood, and the scene that shows it
+  async function below() {
+    const trees = await build(TREES), whole = trees && await build(SCENE(true))
+    if (!whole) return
+    wood = trees[0]
+    use(whole[0])
+    if (paused()) wake()
+  }
   const cloudAt = [cloudy.at("time"), cloudy.at("aspect"), cloudy.at("sink")]
   const rayAt = Object.fromEntries(["aspect", "sink", "lift", "moon", "place"].map((name) => [name, traced.at(name)]))
   let planted = ROWS, woods = [1, 1], small = [1, 1], tiny = [1, 1], size = [1, 1], shown = 0, strip = STRIPS, light = [0, 0, 0], ready = false, outlined: number[] = []
@@ -629,7 +666,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
   }
   // The wood never changes, so it is drawn once for every window size, also in strips
   function plant() {
-    if (planted >= ROWS || !ready) return
+    if (planted >= ROWS || !ready || !wood) return
     gl!.useProgram(wood.made)
     gl!.uniform1f(wood.at("aspect"), canvas.width / canvas.height)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, woodBuffer)
@@ -671,11 +708,27 @@ async function drawSky(canvas: HTMLCanvasElement) {
       outlined = size
       outlines(still)
     }
-    if (!ready) { ready = true; canvas.classList.add("on") }
+    if (!ready) { ready = true; canvas.classList.add("on"); setTimeout(below, 400); setTimeout(() => document.documentElement.style.setProperty("--sky", "none"), 1500) }
   }
-  // The outlines at half the size. The graphics card sends them over while the page goes on
+  // The graphics card sends over what it has drawn while the page goes on
+  async function fetched(w: number, h: number, pixels: Uint8Array) {
+    const store = gl!.createBuffer()
+    gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
+    gl!.bufferData(gl!.PIXEL_PACK_BUFFER, pixels.length, gl!.STREAM_READ)
+    gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, 0)
+    gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
+    const sent = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)!
+    gl!.flush()
+    do await new Promise((r) => setTimeout(r, 12)); while (!gl!.isContextLost() && gl!.clientWaitSync(sent, 0, 0) === gl!.TIMEOUT_EXPIRED)
+    gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
+    gl!.getBufferSubData(gl!.PIXEL_PACK_BUFFER, 0, pixels)
+    gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
+    gl!.deleteBuffer(store)
+    gl!.deleteSync(sent)
+  }
+  // The outlines at half the size
   async function outlines(still: boolean) {
-    const mine = size, [w, h] = [mine[0] >> 1, mine[1] >> 1], bytes = w * h * 4, pixels = new Uint8Array(bytes)
+    const mine = size, [w, h] = [mine[0] >> 1, mine[1] >> 1], pixels = new Uint8Array(w * h * 4)
     const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
     gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
     gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
@@ -685,21 +738,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     gl!.blitFramebuffer(0, 0, mine[0], mine[1], 0, 0, w, h, gl!.COLOR_BUFFER_BIT, gl!.NEAREST)
     gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, target)
     if (still) gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, pixels)
-    else {
-      const store = gl!.createBuffer()
-      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
-      gl!.bufferData(gl!.PIXEL_PACK_BUFFER, bytes, gl!.STREAM_READ)
-      gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, 0)
-      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
-      const sent = gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)!
-      gl!.flush()
-      do await new Promise((r) => setTimeout(r, 12)); while (!gl!.isContextLost() && gl!.clientWaitSync(sent, 0, 0) === gl!.TIMEOUT_EXPIRED)
-      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, store)
-      gl!.getBufferSubData(gl!.PIXEL_PACK_BUFFER, 0, pixels)
-      gl!.bindBuffer(gl!.PIXEL_PACK_BUFFER, null)
-      gl!.deleteBuffer(store)
-      gl!.deleteSync(sent)
-    }
+    else await fetched(w, h, pixels)
     gl!.deleteFramebuffer(target)
     gl!.deleteRenderbuffer(less)
     if (mine !== size || gl!.isContextLost()) return // the window has changed in the meantime
@@ -721,7 +760,8 @@ async function drawSky(canvas: HTMLCanvasElement) {
   const isDark = () => document.documentElement.classList.contains("dark")
   const look = skyAt(isDark())
   let to = look, checked = 0, wasDark = isDark()
-  let clock = 40 + Math.random() * 200, visit = 0, dusk = 1, fall = 0
+  const memory = lastSky()
+  let clock = memory ? memory.clock + (Date.now() - memory.when) / 1000 : 40 + Math.random() * 200, visit = 0, dusk = 1, fall = 0
 
   // How much of the way there is to go: the whole page, or one screen on a short one. The lake is always at the very bottom
   const goal = () => { const down = document.documentElement.scrollHeight - innerHeight; return Math.min(1, Math.max(0, scrollY / (down > innerHeight / 2 ? down : innerHeight))) }
@@ -764,8 +804,8 @@ async function drawSky(canvas: HTMLCanvasElement) {
       gl!.uniform1f([at.time, at.aspect, at.sink][i], value)
     }
     // Without animation there is only this one frame, so finish the land at once
-    if (still) { do trace(true); while (strip < STRIPS); do plant(); while (planted < ROWS) }
-    else if (ready && planted < ROWS) plant()
+    if (still) { do trace(true); while (strip < STRIPS); while (wood && planted < ROWS) plant() }
+    else if (ready && wood && planted < ROWS) plant()
     else for (let k = outlined === size ? 1 : 4; k > 0; k--) trace(false) // faster while there is no land yet
     if (!ready) return // nothing can be seen yet
     gl!.useProgram(cloudy.made)
@@ -785,6 +825,39 @@ async function drawSky(canvas: HTMLCanvasElement) {
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null)
     gl!.viewport(0, 0, canvas.width, canvas.height)
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
+    if (!pictured && !fall && (still ? wood : now - started > 2200) && !location.search.includes("hour=")) { pictured = true; picture() }
+  }
+
+  // A picture of this sky, for the moment before the next page has drawn its own (see theme.js)
+  let pictured = false
+  const started = performance.now()
+  async function picture() {
+    try {
+      const theme = isDark(), top = look.top, w = Math.min(1600, canvas.width), h = Math.round((w * canvas.height) / canvas.width), pixels = new Uint8Array(w * h * 4)
+      const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
+      gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
+      gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, target)
+      gl!.framebufferRenderbuffer(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.RENDERBUFFER, less)
+      gl!.viewport(0, 0, w, h)
+      gl!.drawArrays(gl!.TRIANGLES, 0, 3)
+      await fetched(w, h, pixels)
+      gl!.deleteFramebuffer(target)
+      gl!.deleteRenderbuffer(less)
+      const small = document.createElement("canvas"), pen = small.getContext("2d", { willReadFrequently: true })!
+      small.width = w
+      small.height = h
+      const image = pen.createImageData(w, h)
+      for (let y = 0; y < h; y++) image.data.set(pixels.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4)
+      pen.putImageData(image, 0, 0)
+      // Some browsers hand out made-up pictures, for privacy
+      const [red, green, blue] = pen.getImageData(3, 3, 1, 1).data
+      if (Math.abs(red / 255 - top[0]) + Math.abs(green / 255 - top[1]) + Math.abs(blue / 255 - top[2]) > 0.25) return
+      const file = await new Promise<Blob | null>((r) => small.toBlob(r, "image/jpeg", 0.82)), reader = new FileReader()
+      if (!file) return
+      reader.onload = () => { try { sessionStorage.setItem("sky", JSON.stringify({ dark: theme, aspect: innerWidth / innerHeight, when: Date.now(), clock, picture: reader.result })) } catch { /* the next page starts with plain colours */ } }
+      reader.readAsDataURL(file)
+    } catch { /* the same */ }
   }
 
   // A graphics card that cannot keep up gets a sky with fewer pixels, unless that does not help
@@ -806,11 +879,11 @@ async function drawSky(canvas: HTMLCanvasElement) {
   function loop(now: number) {
     frame = paused() || document.hidden ? 0 : requestAnimationFrame(loop)
     // Everything drifts slowly, so about 30 pictures a second are enough until the page is scrolled
-    const busy = !ready || strip < STRIPS || planted < ROWS
+    const busy = !ready || strip < STRIPS || (wood && planted < ROWS)
     scenery.moving = Math.abs(goal() - fall) > 0.0004
-    if (!ready) before = 0
+    if (!ready || building) before = 0
     else if (!settled) watch(now)
-    if (!busy && !scenery.moving && now - last < 27) return
+    if ((!busy && !scenery.moving && now - last < 27) || (building && ready)) return
     const seconds = Math.min(0.1, Math.max(0.001, (now - last) / 1000))
     last = now
     clock += seconds

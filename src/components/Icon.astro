@@ -1,6 +1,7 @@
 ---
-// Drawings live in public/icons.svg
-type Props = { name: string }
+import { drawing } from "../icons"
+type Props = { name: string; class?: string }
+const { name, class: style = "icon" } = Astro.props, { box, lines } = drawing(name)
 ---
 
-<svg class="icon" aria-hidden="true"><use href={`/icons.svg#${Astro.props.name}`}></use></svg>
+<svg class={style} aria-hidden="true" viewBox={box} set:html={lines} />

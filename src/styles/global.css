@@ -43,6 +43,8 @@ html.dark {
 
 html { background: var(--bg); scroll-padding-top: 6rem; font-size: clamp(17px, 10px + 0.32vw, 21px); }
 
+/* What can be seen before the sky is drawn; theme.js fills it in */
+html:has(#flock) { background: var(--bg) top / 100% 100vh no-repeat fixed; background-image: var(--sky, none); }
 #flock, #birds { height: 100vh; height: 100lvh; } /* the same with and without the address bar of a phone */
 #flock { position: fixed; inset: 0 0 auto; width: 100%; z-index: -1; opacity: 0; transition: opacity 1.2s; pointer-events: none; }
 #flock.on { opacity: 1; }
@@ -342,8 +344,10 @@ html:not(.dark) :is(.hud, .teaser) .score b { color: var(--link); } /* coral is 
 #to-lab + .options { margin-left: -0.6rem; }
 #sky-only { padding: 0 0.6rem; }
 #sky-only span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (max-width: 1500px) { #spectate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #spectate { padding: 0 0.6rem; } }
+@media (max-width: 2900px) { #spectate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #spectate { padding: 0 0.6rem; } }
 @media (max-width: 700px) { #spectate, #sky-only { min-height: 1.9rem; padding: 0 0.45rem; } .hud #sky-only, .hud #to-lab, .hud #to-lab + .options { margin-left: 0; } .hud #to-lab { order: 3; min-height: 1.9rem; margin-left: auto; padding: 0 0.6rem; font-size: 0.85em; } }
+@media (min-width: 701px) and (max-width: 2900px) { .hud { column-gap: 0.7rem; } .hud .dive { width: 2.2rem; } .hud .pick summary { padding: 0 0.55rem; } .hud #sky-only { margin-left: -0.35rem; } .hud #to-lab, .hud #to-lab + .options { margin-left: -0.35rem; } .hud #to-lab, .hud .options > summary { padding: 0 0.6rem; } }
+@media (min-width: 701px) and (max-width: 1250px) { .hud .versus { order: 2; flex: 1 1 100%; } }
 @media (max-width: 480px) { .hud .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .hud { column-gap: 0.45rem; } }
 /* A long swipe steers the falcon. It must not go back a page or reload */
 html:has(#hunt[data-full]) { overscroll-behavior: none; }
@@ -436,14 +440,15 @@ body:has(> .foot) > main { flex: 1 0 auto; width: 100%; }
   @view-transition { navigation: auto; }
   ::view-transition-group(*) { animation-duration: 0.25s; }
   .top { view-transition-name: top; }
-  @keyframes rise { from { opacity: 0; transform: translateY(1.4rem); } }
-  .hero h1, .hero h1 span, .hero .say p, .hero .links > *, .hero > :last-child, .title .wrap > *, .title + .band > .wrap { animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
-  .hero h1 span { display: inline-block; animation-delay: 0.12s; }
-  .hero .say p { animation-delay: 0.25s; }
-  .hero .links > * { animation-delay: calc(0.35s + 0.06s * var(--i, 0)); }
+  @keyframes rise { from { opacity: 0; transform: translateY(0.8rem); } }
+  .hero h1, .hero h1 span, .hero .say p, .hero .links > *, .hero > :last-child, .title .wrap > *, .title + .band > .wrap { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  html.hop :is(.hero h1, .hero h1 span, .hero .say p, .hero .links > *, .hero > :last-child, .title .wrap > *, .title + .band > .wrap) { animation: none; } /* from page to page the text is simply there */
+  .hero h1 span { display: inline-block; animation-delay: 0.05s; }
+  .hero .say p { animation-delay: 0.1s; }
+  .hero .links > * { animation-delay: calc(0.14s + 0.03s * var(--i, 0)); }
   .hero .links > :nth-child(2) { --i: 1; } .hero .links > :nth-child(3) { --i: 2; } .hero .links > :nth-child(4) { --i: 3; } .hero .links > :nth-child(5) { --i: 4; }
-  .hero > :last-child { animation-delay: 0.7s; }
-  .title + .band > .wrap { animation-delay: 0.15s; }
+  .hero > :last-child { animation-delay: 0.25s; }
+  .title + .band > .wrap { animation-delay: 0.08s; }
   /* The logo draws itself, as it is drawn by hand: when a page opens, on hover, and over and over while something loads
      (src/scripts/loading.ts).
      The first animation stays in each list, so that it does not play again when the others end. */

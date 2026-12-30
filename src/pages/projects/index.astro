@@ -2,6 +2,7 @@
 import PageLayout from "@layouts/PageLayout.astro"
 import TitleBand from "@components/TitleBand.astro"
 import SearchCollection from "@components/SearchCollection"
+import { drawing } from "../../icons"
 import { PROJECTS } from "@consts"
 import { PROJECT_LIST } from "../../entries"
 
@@ -25,7 +26,7 @@ const tags = [...new Set(all)]
   <TitleBand title={PROJECTS.TITLE} text={PROJECTS.DESCRIPTION} />
   <div class="band">
     <div class="wrap">
-      <SearchCollection client:load tags={tags} projects={projects} />
+      <SearchCollection client:load tags={tags} projects={projects} icons={{ calendar: drawing("calendar").lines, star: drawing("star").lines }} />
     </div>
   </div>
 </PageLayout>

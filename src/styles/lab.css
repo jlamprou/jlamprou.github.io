@@ -54,6 +54,7 @@ html.paper.dark { background: #0f1413; }
 .setup { display: flex; flex-wrap: wrap; align-items: end; gap: 0.6rem 0.8rem; margin-bottom: 0.8rem; }
 .setup label > span:first-child { display: block; margin-bottom: 0.15rem; font-size: 0.82rem; color: var(--soft); }
 .setup .choice { width: 17rem; }
+.setup select:not(.sr) { width: 17rem; height: 2.5rem; border: 1px solid var(--line); border-radius: 7px; background: var(--sheet); appearance: none; } /* until lab-pick.ts takes over */
 .setup .versus { padding-bottom: 0.4rem; color: var(--soft); }
 .setup .official { padding-bottom: 0.45rem; font-size: 0.88rem; color: var(--soft); }
 .setup .official.off { font-weight: 600; color: var(--red); }

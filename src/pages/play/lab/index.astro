@@ -19,7 +19,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
       <h1>Flock Lab</h1>
       <nav aria-label="Lab">{views.map(([id, name]) => <a href={`#${id}`} data-view={id}>{name}</a>)}</nav>
       <span class="links"><a href="/play/">Play the game</a><a href={repo}>GitHub</a></span>
-      <button id="header-theme-button" class="round theme" aria-label="Switch between light and dark theme"><svg class="sun"><use href="/ui.svg#sun"></use></svg><svg class="moon"><use href="/ui.svg#moon"></use></svg></button>
+      <button id="header-theme-button" class="round theme" aria-label="Switch between light and dark theme"><Icon name="sun" class="sun" /><Icon name="moon" class="moon" /></button>
     </header>
 
     <main id="lab">
@@ -41,7 +41,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
         <div class="bench">
           <div class="stage panel">
             <div class="bar">
-              <button id="pause" class="b" type="button" aria-label="Pause"><Icon name="pause" /></button>
+              <button id="pause" class="b" type="button" aria-label="Pause"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pause"></use></svg></button>
               <button id="one" class="b" type="button">Step</button>
               <button id="again" class="b" type="button"><Icon name="loop" />New match</button>
               <fieldset class="switch"><legend class="sr">Speed</legend><label title="Quarter speed"><input type="radio" name="speed" value="0.25" />¼×</label><label title="Normal speed"><input type="radio" name="speed" value="1" checked />1×</label><label title="Twice as fast"><input type="radio" name="speed" value="2" />2×</label><label title="Four times as fast"><input type="radio" name="speed" value="4" />4×</label></fieldset>
