@@ -47,7 +47,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
               <fieldset class="switch"><legend class="sr">Speed</legend><label title="Quarter speed"><input type="radio" name="speed" value="0.25" />¼×</label><label title="Normal speed"><input type="radio" name="speed" value="1" checked />1×</label><label title="Twice as fast"><input type="radio" name="speed" value="2" />2×</label><label title="Four times as fast"><input type="radio" name="speed" value="4" />4×</label></fieldset>
               <span class="count"><b id="caught">0</b> caught in <span id="clock">0:00</span></span>
             </div>
-            <canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Click an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas>
+            <canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Choose an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas>
             <div class="past-bar">
               <button id="last-catch" class="b" type="button">Last catch</button>
               <div class="time"><canvas id="timeline" aria-hidden="true"></canvas><input id="time" type="range" step="1" aria-label="Moment of the match" /></div>
@@ -63,7 +63,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
 
           <div class="inside panel">
             <div class="row"><h2>Inside its head</h2><fieldset class="switch"><legend class="sr">Whose head</legend><label><input type="radio" name="inside" value="prey" checked />A bird</label><label><input type="radio" name="inside" value="predator" />The falcon</label></fieldset></div>
-            <section><b class="says" id="says">–</b><p class="note">Click any animal in the match to choose it.</p></section>
+            <section><b class="says" id="says">–</b><p class="note">Pick any animal in the match to look inside its head.</p></section>
             <section><h3>The next 2 seconds</h3><canvas id="future" role="img" aria-label="Close-up of the paths it could fly"></canvas><ul id="futures" class="futures"></ul></section>
             <section><h3 id="pushes-title">What pushes it left or right</h3><ul id="pushes"></ul><p class="note" id="pushes-say"></p></section>
             <section><h3>What mattered in the last 6 seconds</h3><ul id="reasons" class="sparks"></ul><p class="note">How much its decision would change if it could not see this.</p></section>
@@ -115,7 +115,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
         </div>
         <p class="legend"><span class="dot score">Official world, the score</span><span class="dot fog">Fog: birds see half as far</span><span class="dot shelter">No shelter: groups give no protection</span><span id="fresh"></span></p>
         <h2>Every pair</h2>
-        <p class="note">Birds caught a minute. Click a number to watch that match.</p>
+        <p class="note">Birds caught a minute. Pick a number to watch that match.</p>
         <div class="panel scroll"><table id="pairs" class="pairs"></table></div>
       </section>
 
@@ -124,7 +124,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
         <div class="yours">
           <div class="panel try">
             <div class="row"><h2>Where would it stand?</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ladder" value="prey" checked />Birds</label><label><input type="radio" name="ladder" value="predator" />Falcons</label></fieldset></div>
-            <label class="drop" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><svg class="icon" aria-hidden="true"><use href="/icons.svg#down"></use></svg><b id="drop-title">Drop your .onnx file here</b><span>or click to choose it. It stays on your computer.</span></label>
+            <label class="drop" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><svg class="icon" aria-hidden="true"><use href="/icons.svg#down"></use></svg><b id="drop-title">Choose your .onnx file</b><span>or drop it here. It stays on your device.</span></label>
             <p class="note" id="no-file">No model yet? <button id="example" class="as-link" type="button">Try it with an example</button></p>
             <div id="own-card" class="own" hidden>
               <div><b id="own-name"></b><p class="note" id="own-kind"></p></div>

@@ -297,4 +297,17 @@ html.paper.dark { background: #0f1413; }
   .stats, .inside, .learned, .yours, .facts-row { grid-template-columns: minmax(0, 1fr); } .setup .choice { width: 100%; } .versus-card { gap: 1rem; } .tape li { grid-template-columns: 2.6rem 1fr 6.5rem 1fr 2.6rem; gap: 0.4rem; font-size: 0.82rem; } .panel { padding-inline: 0.8rem; }
   .past-bar { flex-wrap: wrap; } .time { order: -1; flex: 1 1 100%; }
 }
-
+@media (max-width: 900px) { .ranks .axis { min-width: 9rem; } .ranks td:nth-child(2) { min-width: 9.5rem; } }
+/* On a phone each model of the leaderboard is a small card, and all pairs fit next to each other */
+@media (max-width: 760px) {
+  .ranks, .ranks tbody { display: block; } .ranks thead { display: none; }
+  .ranks tr { display: grid; grid-template: "place who who score" "place track track track" "place foe act act" / 1.5rem minmax(0, 1fr) auto auto; gap: 0.35rem 0.4rem; align-items: center; padding: 0.8rem 0; }
+  .ranks tr + tr { border-top: 1px solid var(--rule); } .ranks tr:hover td { background: none; }
+  .ranks td, .ranks td:first-child, .ranks td:nth-child(2), .ranks .axis { width: auto; min-width: 0; padding: 0; border: 0; }
+  .ranks td:first-child { grid-area: place; align-self: start; } .ranks td:nth-child(2) { grid-area: who; } .ranks .score { grid-area: score; align-self: start; } .ranks .axis { grid-area: track; }
+  .ranks td:nth-child(5) { grid-area: foe; font-size: 0.82rem; color: var(--soft); } .ranks td:nth-child(5)::before { content: "Hardest: "; } .ranks td:last-child { grid-area: act; }
+  .scroll:has(> .pairs) { padding: 0.3rem; } .pairs { border-spacing: 1px; } .pairs th { padding: 0.35rem 0.2rem; font-size: 0.78rem; font-stretch: 88%; } .pairs tr:first-child th:first-child { white-space: normal; } .pairs button { min-width: 2.7rem; padding: 0; }
+}
+html { overscroll-behavior-x: none; } /* a swipe along the timeline must not go back a page */
+@media (max-width: 360px) { .lab-top nav a { padding-inline: 0.5rem; font-size: 0.92rem; } }
+@media (pointer: coarse) { .toggle { padding-block: 0.4rem; } .b { min-height: 2.3rem; } .lab-top .home { min-height: 2.3rem; } }

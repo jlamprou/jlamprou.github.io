@@ -340,8 +340,10 @@ html:not(.dark) :is(.hud, .teaser) .score b { color: var(--link); } /* coral is 
 #sky-only { padding: 0 0.6rem; }
 #sky-only span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 1500px) { #spectate span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #spectate { padding: 0 0.6rem; } }
-@media (max-width: 700px) { #spectate, #sky-only { min-height: 1.9rem; padding: 0 0.45rem; } .hud #sky-only, .hud #to-lab, .hud #to-lab + .options { margin-left: 0; } #to-lab { display: none; } }
+@media (max-width: 700px) { #spectate, #sky-only { min-height: 1.9rem; padding: 0 0.45rem; } .hud #sky-only, .hud #to-lab, .hud #to-lab + .options { margin-left: 0; } .hud #to-lab { order: 3; min-height: 1.9rem; margin-left: auto; padding: 0 0.6rem; font-size: 0.85em; } }
 @media (max-width: 480px) { .hud .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .hud { column-gap: 0.45rem; } }
+/* A long swipe steers the falcon. It must not go back a page or reload */
+html:has(#hunt[data-full]) { overscroll-behavior: none; }
 /* Only the sky */
 .top, .hud { transition: opacity 0.5s, visibility 0.5s; }
 .sky-only :is(.top, .hud), #sky-exit { opacity: 0; visibility: hidden; }
@@ -404,7 +406,7 @@ html:not(.dark) :is(.hud, .teaser) .score b { color: var(--link); } /* coral is 
 .race .me i { background: var(--gold); }
 .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; margin: 0.6rem 0 0; padding: 0; list-style: none; font-size: 0.85em; line-height: 1.3; }
 .facts b { display: block; font-size: 1.9em; font-weight: 800; line-height: 1.1; color: var(--link); }
-@media (max-width: 700px) { .hud { gap: 0.3rem 0.6rem; } .options > summary { min-height: 1.9rem; padding: 0 0.5rem; font-size: 0.85em; } .hud .score b { font-size: 1.4rem; margin-right: 0.3rem; } .hud .ready { gap: 0.4rem; } .hud .versus { order: 2; flex-basis: 100%; } .hud .won em { display: block; margin: 0; } .pick { order: 1; font-size: clamp(0.76em, 3.8vw, 0.9em); } .pick summary { height: 1.9rem; padding: 0 0.5rem; gap: 0.35rem; } .pick { position: static; } .pick fieldset { right: 0; } .hud .options { margin-left: auto; } .hud .dive { width: 2rem; } }
+@media (max-width: 700px) { .hud { gap: 0.3rem 0.6rem; } .options > summary { min-height: 1.9rem; padding: 0 0.5rem; font-size: 0.85em; } .hud .score b { font-size: 1.4rem; margin-right: 0.3rem; } .hud .ready { gap: 0.4rem; } .hud .versus { order: 2; flex: 1 1 13rem; } .hud .won em { display: block; margin: 0; } .pick { order: 1; font-size: clamp(0.76em, 3.8vw, 0.9em); } .pick summary { height: 1.9rem; padding: 0 0.5rem; gap: 0.35rem; } .pick { position: static; } .pick fieldset { right: 0; } .hud .options { margin-left: auto; } .hud .dive { width: 2rem; } }
 @media (max-width: 800px) { #birds.on.quiet { opacity: 0.22; } }
 
 /* Footer */
@@ -420,6 +422,9 @@ body:has(> .foot) > main { flex: 1 0 auto; width: 100%; }
 .foot .end :is(a, button):hover { color: var(--link); }
 .foot .end span { margin-right: auto; }
 @media (max-width: 350px) { .hud .ready { font-size: 0; } .hud .dive { width: 1.5rem; } }
+/* A phone held sideways has little height, and a finger needs more room than a pointer */
+@media (max-height: 480px) { .top { position: static; } }
+@media (pointer: coarse) { .foot .end { row-gap: 0; } .foot .end > * { padding-block: 0.5rem; } }
 
 /* Motion. What scrolls into view is in src/scripts/reveal.ts; this is what plays when a page opens. */
 .heading .rule, .bars .bar { transform-origin: left; }

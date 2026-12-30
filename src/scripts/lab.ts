@@ -52,7 +52,7 @@ async function lab(board: Board, live: boolean) {
     if (was) menu.value = was
   }
   const list = (side: Side) => fill(menus[side], side, sides?.[side].id)
-  const problem = (text: string) => { $("problem").textContent = text; $("problem").hidden = !text }
+  const problem = (text: string) => { if (/fetch|load failed|network/i.test(text)) text = "Something did not load. Please check your connection and try again."; $("problem").textContent = text; $("problem").hidden = !text }
   async function use(side: Side, id: string) {
     const turn = ++asks[side], had = sides[side], put = (c: Chosen) => { sides[side] = c; menus[side].value = c.id; recast(); restart() }
     try { problem(""); const got = await choose(side, id); if (turn === asks[side]) put(got) } catch (e) { if (turn !== asks[side]) return; problem((e as Error).message); put(had) }
@@ -70,8 +70,10 @@ async function lab(board: Board, live: boolean) {
   }
   const laddered = [...document.querySelectorAll<HTMLInputElement>("[name=ladder]")]
   laddered.forEach((x) => x.addEventListener("change", () => { mine = x.value as Side; ladder() }))
+  // Phones do not know this kind of file and would not let you choose it
+  if (matchMedia("(pointer: coarse)").matches) $("file").removeAttribute("accept")
   $("example").addEventListener("click", async () => { try { open(new File([await get("models/prey/solitary/model.onnx")], "example-birds.onnx")) } catch (e) { problem((e as Error).message) } })
-  $("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("commands").textContent!.trim()); says("copy", "Copied") } catch { says("copy", "Select it and press Ctrl C") } setTimeout(() => says("copy", "Copy"), 1800) })
+  $("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("commands").textContent!.trim()); says("copy", "Copied") } catch { says("copy", "Select it and copy it") } setTimeout(() => says("copy", "Copy"), 1800) })
   async function open(file: File) {
     let first = ""
     if (file.size > LIMITS.bytes) { problem(`${file.name} is larger than ${LIMITS.bytes / 1e6} MB`); return }

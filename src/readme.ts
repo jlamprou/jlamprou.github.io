@@ -1,6 +1,6 @@
 import { createMarkdownProcessor } from "@astrojs/markdown-remark"
 
-type Node = { type: string; children?: Node[]; url?: string; value?: string; alt?: string; depth?: number; identifier?: string }
+type Node = { type: string; children?: Node[]; url?: string; value?: string; alt?: string; depth?: number; identifier?: string; data?: object }
 
 const text = (value: string): Node => ({ type: "text", value })
 const attribute = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, "i"))?.[1] ?? ""
@@ -48,7 +48,8 @@ function tidy(repo: string, folder: string) {
       }
       if (node.type === "image") {
         const url = resolve(node.url ?? "", true)
-        return url ? [{ ...node, url }] : []
+        // A picture is loaded when it is about to come into view
+        return url ? [{ ...node, url, data: { hProperties: { loading: "lazy" } } }] : []
       }
       if (node.type === "heading") {
         // The page already shows the title
