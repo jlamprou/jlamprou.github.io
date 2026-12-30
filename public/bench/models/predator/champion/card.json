@@ -1,0 +1,7 @@
+{
+  "name": "Champion",
+  "author": "Ioannis Lamprou",
+  "github": "jlamprou",
+  "method": "PPO, attention network",
+  "about": "Reads 24 birds with four attention heads"
+}

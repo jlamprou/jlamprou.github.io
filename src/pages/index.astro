@@ -2,6 +2,7 @@
 import PageLayout from "@layouts/PageLayout.astro"
 import Icon from "@components/Icon.astro"
 import Heading from "@components/Heading.astro"
+import Hunt from "@components/Hunt.astro"
 import { SITE, SOCIALS } from "@consts"
 import { PROJECTS } from "../entries"
 import { STARS_SHOWN_FROM } from "../github"
@@ -39,7 +40,7 @@ const benchmarks = [
         {SOCIALS.filter((social) => social.NAME !== "ORCID").map((social) => <a class="btn alt" href={social.HREF} rel="me"><Icon name={social.HREF.startsWith("mailto:") ? "mail" : social.NAME.toLowerCase()} />{social.NAME}</a>)}
       </div>
     </div>
-    <p class="aside">No bird leads this flock. Each one follows the few around it.</p>
+    <Hunt />
   </section>
 
   <section class="band">

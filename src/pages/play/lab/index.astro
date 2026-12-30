@@ -1,0 +1,177 @@
+---
+import "@styles/global.css"
+import "@styles/lab.css"
+import BaseHead from "@components/BaseHead.astro"
+import Icon from "@components/Icon.astro"
+const repo = "https://github.com/jlamprou/flock-benchmark"
+const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leaderboard"], ["yours", "Your model"]]
+---
+
+<!doctype html>
+<html lang="en" class="paper">
+  <head>
+    <BaseHead title="Flock Lab | Ioannis Lamprou" description="An open benchmark for multi-agent reinforcement learning by Ioannis Lamprou: bring your own birds or falcon, look inside them, and join the leaderboard." />
+    <link rel="preload" href="https://raw.githubusercontent.com/jlamprou/flock-benchmark/main/results/leaderboard.json" as="fetch" crossorigin />
+  </head>
+  <body>
+    <header class="lab-top">
+      <a class="home" href="/"><svg viewBox="-76 -112 152 224" aria-hidden="true"><path d="M7-100 64 4 0 0Z" fill="currentColor" /><path d="M7-100-7 100-64-4 64 4Z" fill="none" stroke="currentColor" stroke-width="11" stroke-linejoin="round" /></svg>Ioannis Lamprou</a>
+      <h1>Flock Lab</h1>
+      <nav aria-label="Lab">{views.map(([id, name]) => <a href={`#${id}`} data-view={id}>{name}</a>)}</nav>
+      <span class="links"><a href="/play/">Play the game</a><a href={repo}>GitHub</a></span>
+      <button id="header-theme-button" class="round theme" aria-label="Switch between light and dark theme"><svg class="sun"><use href="/ui.svg#sun"></use></svg><svg class="moon"><use href="/ui.svg#moon"></use></svg></button>
+    </header>
+
+    <main id="lab">
+      <noscript><p class="problem">The lab needs JavaScript.</p></noscript>
+      <p id="problem" class="problem" role="alert" hidden></p>
+
+      <section id="view-match" class="view" aria-label="Match">
+        <div class="setup">
+          <label><span>Birds</span><select id="pick-prey"></select></label>
+          <span class="versus">against</span>
+          <label><span>Falcon</span><select id="pick-predator"></select></label>
+          <label><span>World</span><select id="world"></select></label>
+          <button id="edit-world" class="b" type="button" aria-expanded="false" aria-controls="world-panel">Change the world</button>
+          <span id="official" class="official"></span>
+          <button id="back-official" class="b" type="button" hidden>Back to official</button>
+        </div>
+        <div id="world-panel" class="panel world" hidden><div id="rules" class="rules"></div></div>
+
+        <div class="bench">
+          <div class="stage panel">
+            <div class="bar">
+              <button id="pause" class="b" type="button" aria-label="Pause"><Icon name="pause" /></button>
+              <button id="one" class="b" type="button">Step</button>
+              <button id="again" class="b" type="button"><Icon name="loop" />New match</button>
+              <fieldset class="switch"><legend class="sr">Speed</legend><label title="Quarter speed"><input type="radio" name="speed" value="0.25" />¼×</label><label title="Normal speed"><input type="radio" name="speed" value="1" checked />1×</label><label title="Twice as fast"><input type="radio" name="speed" value="2" />2×</label><label title="Four times as fast"><input type="radio" name="speed" value="4" />4×</label></fieldset>
+              <span class="count"><b id="caught">0</b> caught in <span id="clock">0:00</span></span>
+            </div>
+            <canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Click an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas>
+            <div class="past-bar">
+              <button id="last-catch" class="b" type="button">Last catch</button>
+              <div class="time"><canvas id="timeline" aria-hidden="true"></canvas><input id="time" type="range" step="1" aria-label="Moment of the match" /></div>
+              <button id="live" class="b main" type="button" hidden>Back to live</button>
+            </div>
+            <p id="moment" class="moment" role="status"></p>
+            <div class="bar layers">
+              <span class="soft">Colour birds by</span><fieldset class="switch"><legend class="sr">Colour birds by</legend><label><input type="radio" name="paint" value="drive" checked />What they react to</label><label><input type="radio" name="paint" value="shelter" />Protection</label><label><input type="radio" name="paint" value="none" />Nothing</label></fieldset>
+              <span id="legend" class="legend-row"></span>
+              <span class="checks"><label class="toggle"><input type="checkbox" id="trails" checked />Trails</label><label class="toggle"><input type="checkbox" id="links" />Who sees whom</label><label class="toggle"><input type="checkbox" id="heat" />Where they were caught</label></span>
+            </div>
+          </div>
+
+          <div class="inside panel">
+            <div class="row"><h2>Inside its head</h2><fieldset class="switch"><legend class="sr">Whose head</legend><label><input type="radio" name="inside" value="prey" checked />A bird</label><label><input type="radio" name="inside" value="predator" />The falcon</label></fieldset></div>
+            <section><b class="says" id="says">–</b><p class="note">Click any animal in the match to choose it.</p></section>
+            <section><h3>The next 2 seconds</h3><canvas id="future" role="img" aria-label="Close-up of the paths it could fly"></canvas><ul id="futures" class="futures"></ul></section>
+            <section><h3 id="pushes-title">What pushes it left or right</h3><ul id="pushes"></ul><p class="note" id="pushes-say"></p></section>
+            <section><h3>What mattered in the last 6 seconds</h3><ul id="reasons" class="sparks"></ul><p class="note">How much its decision would change if it could not see this.</p></section>
+          </div>
+
+          <div class="stats panel">
+            <div class="row"><h2>The match in numbers</h2></div>
+            <section><div class="head"><h3>Caught a minute</h3><b class="big" id="rate">–</b></div><canvas id="chart-rate"></canvas><p class="note">Average of the last 10 seconds.</p></section>
+            <section><div class="head"><h3>Birds caught in each dive</h3><b class="big" id="dives">–</b></div><canvas id="chart-dives"></canvas><p class="note">Share of dives that caught none, one, two and so on. The number is the average.</p></section>
+            <section><div class="head"><h3>How long birds last</h3><b class="big" id="half">–</b></div><canvas id="chart-life"></canvas><p class="note">Share of birds still flying after so many seconds.</p></section>
+            <section><h3>Flocking</h3><ul id="flocking" class="sparks"></ul></section>
+            <section><h3>Full test</h3><button id="measure" class="b" type="button">Run 8 matches</button><canvas id="chart-test" hidden></canvas><p class="note" id="measured" role="status">Whole one-minute matches, played in the background.</p></section>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-models" class="view" aria-label="Models" hidden>
+        <div class="row top-row"><h2>Two models, side by side</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="compared" value="prey" checked />Birds</label><label><input type="radio" name="compared" value="predator" />Falcons</label></fieldset><p id="models-say" role="status"></p></div>
+        <div id="models" class="models">
+          <div class="panel versus-card">
+            {["a", "b"].map((m) => <div class={`corner at-${m}`}><label><span class={`line-${m}`}>{m === "a" ? "First model" : "Second model"}</span><select id={`model-${m}`}></select></label><p class="score-big"><b id={`model-${m}-score`}>–</b> caught a minute, <span id={`model-${m}-place`}></span></p><p class="note" id={`model-${m}-about`}></p></div>)}
+            <ul id="m-results" class="tape"></ul>
+          </div>
+          <div class="panel">
+            <div class="row"><h2>The same attack</h2><p class="finding" id="m-attack-say"></p></div>
+            <div class="attacks">{["From behind", "From the side", "From the front"].map((name, k) => <div><h3>{name}</h3><div class="pair-maps">{["a", "b"].map((m) => <figure><canvas id={`m-attack-${k}${m}`}></canvas><figcaption class={`line-${m}`} id={`m-attack-${k}${m}-say`}></figcaption></figure>)}</div></div>)}</div>
+            <p class="note" id="m-attack-note"></p>
+          </div>
+          <div class="panel">
+          <div class="row"><h2>What it learned</h2></div>
+          <div class="learned">
+          <section data-side="prey"><h3>When does it react to the falcon?</h3><canvas id="m-far"></canvas><p class="finding" id="m-far-say"></p><p class="note">Across: how far the falcon is. Up: how much the decision changes.</p></section>
+          <section data-side="prey"><h3>Does it join its neighbour?</h3><canvas id="m-pull"></canvas><p class="finding" id="m-pull-say"></p><p class="note">Across: how far one lone neighbour is. Above 0 it turns towards it, below 0 away from it.</p></section>
+          <section data-side="prey"><h3>Does it copy its neighbour?</h3><canvas id="m-copy"></canvas><p class="finding" id="m-copy-say"></p><p class="note">Across: how differently the neighbour flies. Above 0 it turns the same way.</p></section>
+          <section data-side="predator" hidden><h3>When does it dive?</h3><canvas id="m-dive"></canvas><p class="finding" id="m-dive-say"></p><p class="note">Across: how far the easiest bird is. Up: how sure it is to dive.</p></section>
+          <section data-side="predator" hidden><h3>Does it aim ahead?</h3><canvas id="m-lead"></canvas><p class="finding" id="m-lead-say"></p><p class="note">Across: how far a lone bird is that flies across. Above 0 it aims in front of it.</p></section>
+          <section data-side="predator" hidden><h3>How many birds does it think about?</h3><canvas id="m-rank"></canvas><p class="finding" id="m-rank-say"></p><p class="note">Across: its 24 birds, easiest first. Up: share of its attention.</p></section>
+          <section><h3>What matters to it</h3><ul id="m-matters" class="duo"></ul><p class="note">Share of its decisions that depends on each thing it sees.</p></section>
+          </div>
+          <p class="note">Each question changes one thing and watches how the answer changes. Some start from real moments, others from a simple made-up scene.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-leaderboard" class="view" aria-label="Leaderboard" hidden>
+        <div class="row"><h2>Leaderboard</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ranking" value="prey" checked />Birds</label><label><input type="radio" name="ranking" value="predator" />Falcons</label></fieldset><p id="ranks-say"></p></div>
+        <div class="panel scroll">
+          <table class="ranks"><thead><tr><th>#</th><th>Model</th><th>Caught a minute</th><th class="axis"><div id="axis"></div></th><th>Hardest opponent</th><th><span class="sr">Watch or compare</span></th></tr></thead><tbody id="ranks"></tbody></table>
+        </div>
+        <p class="legend"><span class="dot score">Official world, the score</span><span class="dot fog">Fog: birds see half as far</span><span class="dot shelter">No shelter: groups give no protection</span><span id="fresh"></span></p>
+        <h2>Every pair</h2>
+        <p class="note">Birds caught a minute. Click a number to watch that match.</p>
+        <div class="panel scroll"><table id="pairs" class="pairs"></table></div>
+      </section>
+
+      <section id="view-yours" class="view narrow" aria-label="Your model" hidden>
+        <div class="row top-row"><h2>Bring your own birds, or your own falcon</h2><p>Train a model any way you like, see where it stands, and send it in.</p></div>
+        <div class="yours">
+          <div class="panel try">
+            <div class="row"><h2>Where would it stand?</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ladder" value="prey" checked />Birds</label><label><input type="radio" name="ladder" value="predator" />Falcons</label></fieldset></div>
+            <label class="drop" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><svg class="icon" aria-hidden="true"><use href="/icons.svg#down"></use></svg><b id="drop-title">Drop your .onnx file here</b><span>or click to choose it. It stays on your computer.</span></label>
+            <p class="note" id="no-file">No model yet? <button id="example" class="as-link" type="button">Try it with an example</button></p>
+            <div id="own-card" class="own" hidden>
+              <div><b id="own-name"></b><p class="note" id="own-kind"></p></div>
+              <div class="bar"><button id="score-own" class="b main" type="button">Score it</button><button id="watch-own" class="b" type="button">Watch it fly</button><button id="compare-own" class="b" type="button">What did it learn?</button></div>
+              <p id="own-result" role="status"></p>
+              <ul id="own-against" class="ladder"></ul>
+            </div>
+            <ol id="ladder" class="ladder"></ol>
+            <p class="note" id="ladder-say"></p>
+          </div>
+          <div class="panel">
+            <div class="row"><h2>Train one</h2></div>
+            <p>A small example to start from. It trains for five minutes and needs only PyTorch.</p>
+            <div class="code"><pre id="commands">git clone {repo}
+cd flock-benchmark/python
+python train.py --minutes 5</pre><button id="copy" class="b" type="button">Copy</button></div>
+            <h3>What a bird sees and answers</h3>
+            <div class="senses"><i class="soft" style="flex:1"></i><i class="soft" style="flex:2"></i><i class="red" style="flex:7"></i><i class="blue" style="flex:24"></i></div>
+            <p class="senses-key"><span class="hue mute">Own speed <b>1</b></span><span class="hue mute">Edges <b>2</b></span><span class="hue red">Falcon <b>7</b></span><span class="hue blue">6 nearest birds <b>24</b></span></p>
+            <p class="answers"><Icon name="arrow" /><b>turn</b><b>speed up</b></p>
+            <h3>What a falcon sees and answers</h3>
+            <div class="senses"><i class="soft" style="flex:8"></i><i class="red" style="flex:32"></i><i class="blue" style="flex:288"></i></div>
+            <p class="senses-key"><span class="hue mute">Itself and edges <b>8</b></span><span class="hue red">Crowds around it <b>32</b></span><span class="hue blue">24 easiest birds <b>288</b></span></p>
+            <p class="answers"><Icon name="arrow" /><b>left or right</b><b>up or down</b><b>dive</b></p>
+            <p><a href={`${repo}#what-a-model-sees-and-does`}>What each number means</a></p>
+          </div>
+          <div class="panel">
+            <div class="row"><h2>Send it in</h2></div>
+            <p>Open a pull request that adds one folder:</p>
+            <ul class="tree"><li>models/prey/<b>my-birds</b>/<ul><li><b>model.onnx</b><span>your trained checkpoint</span></li><li><b>method.md</b><span>how it learns, how you trained it, where the code is</span></li><li><b>card.json</b><span>its name and yours</span></li></ul></li></ul>
+            <h3>What happens next</h3>
+            <ol class="path"><li><b>GitHub checks it</b><span>About 2 minutes, with a preview of the score.</span></li><li><b>I read your method</b><span>No method, no place on the leaderboard.</span></li><li><b>The judge scores it</b><span>It appears here by itself a few minutes later.</span></li></ol>
+            <a class="b main" href={`${repo}#send-in-a-model`}>Send it in on GitHub</a>
+          </div>
+        </div>
+        <div class="panel facts-row">
+          <div><h3>Same world for all</h3><p>Every score comes from the official world and the same fixed opponents.</p></div>
+          <div><h3>Eight matches each</h3><p>One minute against every opponent, eight times. The score is the average number of birds caught a minute.</p></div>
+          <div><h3>Scores never move</h3><p>A new model does not change anybody else's score.</p></div>
+          <div><h3>Two surprise worlds</h3><p>Fog and No shelter show how it copes with something new. They do not count.</p></div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      import { startLab } from "../../../scripts/lab"
+      startLab().catch((e) => { console.error(e); const p = document.getElementById("problem")!; p.textContent = "The lab could not start. Please reload the page."; p.hidden = false })
+    </script>
+  </body>
+</html>

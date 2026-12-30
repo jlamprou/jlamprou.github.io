@@ -1,21 +1,29 @@
 ---
 import Icon from "@components/Icon.astro"
-import { SITE, LINKS } from "@consts"
-const icons: Record<string, string> = { "/work/": "briefcase", "/publications/": "paper", "/projects/": "code" }
+import { SITE, LINKS, SOCIALS } from "@consts"
+const icons: Record<string, string> = { "/work/": "briefcase", "/publications/": "paper", "/projects/": "code", "/play/": "play" }
 const section = `/${Astro.url.pathname.split("/")[1] ?? ""}/`
+const [first, last] = SITE.TITLE.split(" ")
+const github = SOCIALS.find((social) => social.NAME === "GitHub")!
 ---
 
 <header class="top">
   <div class="wrap">
-    <a href="/" class="name">{SITE.TITLE}</a>
+    <a href="/" class="name">
+      <svg viewBox="-76 -112 152 224" aria-hidden="true"><path class="sail" d="M7-100 64 4 0 0Z" /><path class="line" pathLength="1" d="M7-100-7 100-64-4 64 4Z" /></svg>
+      <span>{first} <b>{last}</b></span>
+    </a>
     <nav aria-label="Main">
       {LINKS.map((link) => (
         <a href={link.HREF} aria-current={section === link.HREF ? "page" : undefined}><Icon name={icons[link.HREF]} />{link.TEXT}</a>
       ))}
     </nav>
-    <button id="header-theme-button" class="theme" aria-label="Switch between light and dark theme">
-      <svg class="sun"><use href="/ui.svg#sun"></use></svg>
-      <svg class="moon"><use href="/ui.svg#moon"></use></svg>
-    </button>
+    <div class="side">
+      <a class="round" href={github.HREF} target="_blank" rel="me noopener" aria-label="GitHub"><Icon name="github" /></a>
+      <button id="header-theme-button" class="round theme" aria-label="Switch between light and dark theme">
+        <svg class="sun"><use href="/ui.svg#sun"></use></svg>
+        <svg class="moon"><use href="/ui.svg#moon"></use></svg>
+      </button>
+    </div>
   </div>
 </header>

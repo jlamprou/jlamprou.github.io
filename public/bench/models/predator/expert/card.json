@@ -1,0 +1,7 @@
+{
+  "name": "Expert",
+  "author": "Ioannis Lamprou",
+  "github": "jlamprou",
+  "method": "PPO, small plain network",
+  "about": "The Expert falcon of the game"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Solitary",
+  "author": "Ioannis Lamprou",
+  "github": "jlamprou",
+  "method": "PPO against a learning falcon",
+  "about": "Stopped flocking to survive"
+}

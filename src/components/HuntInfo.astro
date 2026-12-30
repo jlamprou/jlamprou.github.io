@@ -1,0 +1,63 @@
+---
+import data from "../data/birds.json"
+
+// The panel beside the game: it shows more than it tells. The live parts are drawn by src/scripts/brains.ts.
+// data/birds.json and public/game/birds.bin come from the training code (export.py).
+const { stages, minutes, rules } = data
+const time = ["No practice", "45 seconds", "1 minute", `${Math.round(minutes)} minutes`] // of the first four flocks in the menu
+---
+
+<ul class="moves">
+  <li><canvas class="card-art" aria-hidden="true"></canvas><b>Chase</b>Your pointer is the falcon.</li>
+  <li><canvas class="card-art" aria-hidden="true"></canvas><b>Dive</b>Click or tap the sky.</li>
+  <li><canvas class="card-art" aria-hidden="true"></canvas><b>Split</b>Tight groups are harder to catch.</li>
+</ul>
+
+<div class="heads">
+  <h2>Inside their heads</h2>
+  <fieldset>
+    <legend class="sr">Whose head</legend>
+    <label><input type="radio" name="head" checked /><span>A bird</span></label>
+    <label><input type="radio" name="head" /><span>The falcon</span></label>
+  </fieldset>
+</div>
+<div class="mind">
+  <canvas id="mind" role="img" aria-label="Live view around the chosen animal: whom it sees, how much it attends to each, where it is going, and where it would go without its main reason"></canvas>
+  <span class="live"><i></i>Live</span>
+  <button id="other" class="tool" type="button">Another bird</button>
+</div>
+<p id="thought" class="thought"></p>
+<canvas id="why" role="img" aria-label="How much each reason counts in the decision, flowing through the last 64 neurons of the network"></canvas>
+<ul class="key">
+  <li><i class="solid"></i>Where it is going</li>
+  <li><i class="dash"></i>Without its main reason</li>
+  <li><i class="lines"></i>Thicker: more attention</li>
+  <li><i class="ring"></i><span class="of-bird">This bird, in the sky</span><span class="of-falcon">Its target</span></li>
+</ul>
+<p class="made">Real answers, not a guess: many times a second I hide one thing from the network and see how much its decision changes. The dots are its last 64 neurons.</p>
+
+<h2>Nobody told them to flock</h2>
+<p>Their only lesson was: don't get caught. Swap their brains and watch.</p>
+<div class="mind school"><canvas id="school" role="img" aria-label="A small sky with a hunting falcon and sixty birds that use the chosen brain"></canvas></div>
+<fieldset class="lessons">
+  <legend class="sr">How long the birds have practised</legend>
+  {time.map((name, i) => <label><input type="radio" name="lesson" value={i} checked={i === 0} /><b>{Math.round(stages[i].caught)}</b><span>{name}</span></label>)}
+</fieldset>
+<p class="made">Birds caught a minute in tests. My hand-written rules got {Math.round(rules)}.</p>
+
+<h2>You against my falcons</h2>
+<ol class="race" id="race" aria-label="Best minute of each falcon, and yours, with the birds you chose"></ol>
+<p class="made">Best minute with <b id="race-birds">Trained</b> birds. The falcons learned by themselves too. Rest your pointer to watch one hunt.</p>
+
+<h2>What's in the box</h2>
+<ul class="facts">
+  <li><b>6,658</b>numbers in a bird's brain</li>
+  <li><b>24</b>birds in Champion's view</li>
+  <li><b>1</b>desktop graphics card</li>
+  <li><b>0</b>leaders</li>
+</ul>
+<p class="made">Multi-agent reinforcement learning: PPO and attention, trained in PyTorch, running in your browser.</p>
+<p class="made"><b>Still a mystery:</b> the Uncatchable birds flock much less than the Trained ones, and I don't know why yet.</p>
+
+<h2>Can you train better ones?</h2>
+<p class="made">Bring your own birds or falcon, look inside them and join the leaderboard in <a class="link" href="/play/lab/">Flock Lab</a>.</p>

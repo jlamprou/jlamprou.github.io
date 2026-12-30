@@ -1,0 +1,68 @@
+{
+ "stages": [
+  {
+   "steps": 0,
+   "caught": 91.0
+  },
+  {
+   "steps": 3761328,
+   "caught": 17.2
+  },
+  {
+   "steps": 5781504,
+   "caught": 14.6
+  },
+  {
+   "steps": 44163648,
+   "caught": 8.8
+  },
+  {
+   "steps": 36466800,
+   "caught": 10.8
+  }
+ ],
+ "rules": 13.46,
+ "minutes": 9.0,
+ "curve": [
+  {
+   "steps": 0,
+   "caught": 91.0
+  },
+  {
+   "steps": 1549344,
+   "caught": 30.6
+  },
+  {
+   "steps": 2396496,
+   "caught": 20.5
+  },
+  {
+   "steps": 3761328,
+   "caught": 17.2
+  },
+  {
+   "steps": 5781504,
+   "caught": 14.6
+  },
+  {
+   "steps": 9194928,
+   "caught": 12.2
+  },
+  {
+   "steps": 14786496,
+   "caught": 10.9
+  },
+  {
+   "steps": 23691408,
+   "caught": 10.6
+  },
+  {
+   "steps": 37765440,
+   "caught": 9.9
+  },
+  {
+   "steps": 44163648,
+   "caught": 8.8
+  }
+ ]
+}
