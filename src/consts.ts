@@ -43,6 +43,10 @@ export const LINKS: Links = [
     TEXT: "Flock",
     HREF: "/play/",
   },
+  {
+    TEXT: "Flock Lab",
+    HREF: "/play/lab/",
+  },
 ]
 
 // Socials

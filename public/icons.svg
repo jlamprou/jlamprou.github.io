@@ -17,6 +17,7 @@
   <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21.500s7-6.300 7-11.500a7 7 0 0 0-14 0c0 5.200 7 11.500 7 11.500z"/><circle cx="12" cy="10" r="2.500"/></symbol>
   <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/></symbol>
   <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3.500 9 4.700-9 4.700-9-4.700zM3 12.500l9 4.700 9-4.700M3 16.500l9 4.500 9-4.500"/></symbol>
+  <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6M10.200 3v6.200L4.800 18.300A1.800 1.800 0 0 0 6.400 21h11.200a1.800 1.800 0 0 0 1.600-2.700L13.800 9.200V3M7.500 14.500h9"/></symbol>
   <symbol id="brain" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="12" r="2.500"/><circle cx="19.500" cy="7" r="2"/><circle cx="19.500" cy="17" r="2"/><path d="m6.700 7.200 3.300 3M6.700 16.800l3.300-3M14.300 11l3.500-2.900M14.300 13l3.500 2.900"/></symbol>
   <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
   <symbol id="loop" viewBox="0 0 24 24"><path d="M4 11a8 8 0 0 1 14-4.500L20.500 9M20 13a8 8 0 0 1-14 4.500L3.500 15M20.500 4v5h-5M3.500 20v-5h5"/></symbol>
