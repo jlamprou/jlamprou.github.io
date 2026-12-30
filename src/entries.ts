@@ -37,7 +37,7 @@ export const PAPERS: Page[] = PUBLICATION_LIST.filter((pub) => pub.abstract).map
 
 // The first heading of the README, or the repository's name
 const titleOf = (repo: Repo) => {
-  const heading = (repo.readme?.text.match(/^#\s+(.+)$/m)?.[1] ?? "").replace(/!?\[([^\]]*)\]\([^)]*\)|<[^>]+>/g, "$1").replace(/[*`#]/g, "").trim()
+  const heading = (repo.readme?.text.match(/^#\s+(.+)$/m)?.[1] ?? "").replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)|<[^>]+>/g, "$1").replace(/[*`#]/g, "").trim()
   return heading && heading.length <= 100 ? heading : repo.name.replace(/[-_]+/g, " ")
 }
 

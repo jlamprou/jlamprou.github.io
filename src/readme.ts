@@ -52,8 +52,12 @@ function tidy(repo: string, folder: string) {
         return url ? [{ ...node, url, data: { hProperties: { loading: "lazy" } } }] : []
       }
       if (node.type === "heading") {
-        // The page already shows the title
-        if (node.depth === 1 && !titled) { titled = true; return [] }
+        // The page already shows the title, but a picture in it stays
+        if (node.depth === 1 && !titled) {
+          titled = true
+          const pictures = (node.children ?? []).filter((child) => child.type === "image" || child.children?.some((c) => c.type === "image")).flatMap((child) => clean(child, false))
+          return pictures.length ? [{ type: "paragraph", children: pictures }] : []
+        }
         node.depth = Math.min(4, Math.max(2, node.depth!))
       }
       if (node.children) {
