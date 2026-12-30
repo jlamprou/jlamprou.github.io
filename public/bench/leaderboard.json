@@ -1,5 +1,6 @@
 {
  "version": "0.1",
+ "starts": "e8e8cce83557",
  "seeds": 8,
  "seconds": 60,
  "panel": {
@@ -17,42 +18,42 @@
  },
  "prey": [
   {
-   "id": "caring",
-   "hash": "84c321bee5416d14",
+   "id": "selfish",
+   "hash": "5fc6512a8d2e7d82",
    "weights": 6658,
-   "name": "Caring",
+   "name": "Selfish",
    "author": "Ioannis Lamprou",
-   "method": "PPO, arms race, shared loss",
-   "about": "Minds when a neighbour is caught",
+   "method": "PPO, arms race with Champion",
+   "about": "Every bird for itself",
    "github": "jlamprou",
-   "score": 59.4,
-   "error": 1.3,
-   "worst": "champion",
+   "score": 56.4,
+   "error": 2.6,
+   "worst": "Ambusher",
    "against": {
-    "Chaser": 53.9,
-    "Ambusher": 57.5,
-    "champion": 66.9
+    "Chaser": 49.4,
+    "Ambusher": 66.6,
+    "champion": 53.3
    },
    "worlds": {
-    "Official": 59.4,
-    "Fog": 125.5,
-    "No shelter": 78.5
+    "Official": 56.4,
+    "Fog": 79.9,
+    "No shelter": 84.3
    },
    "habits": {
-    "dives": 28.25,
-    "hits": 21.75,
-    "life": 27.79,
-    "tight": 0.908,
-    "alignment": 0.898,
-    "order": 0.344,
+    "dives": 28.375,
+    "hits": 21.958,
+    "life": 28.07,
+    "tight": 0.927,
+    "alignment": 0.918,
+    "order": 0.347,
     "gap": 0.018
    },
    "everyone": {
-    "Chaser": 53.9,
-    "Ambusher": 57.5,
-    "champion": 66.9,
-    "expert": 13.7,
-    "skilled": 10.7
+    "Chaser": 49.4,
+    "Ambusher": 66.6,
+    "champion": 53.3,
+    "expert": 15.7,
+    "skilled": 24
    }
   },
   {
@@ -64,73 +65,73 @@
    "method": "PPO against a learning falcon",
    "about": "Stopped flocking to survive",
    "github": "jlamprou",
-   "score": 60.5,
-   "error": 1.2,
+   "score": 56.6,
+   "error": 2.1,
    "worst": "Ambusher",
    "against": {
-    "Chaser": 62.3,
-    "Ambusher": 69.8,
-    "champion": 49.4
+    "Chaser": 59.1,
+    "Ambusher": 67.4,
+    "champion": 43.4
    },
    "worlds": {
-    "Official": 60.5,
-    "Fog": 94.5,
-    "No shelter": 62.6
+    "Official": 56.6,
+    "Fog": 93.3,
+    "No shelter": 53.6
    },
    "habits": {
-    "dives": 30.375,
-    "hits": 24.75,
-    "life": 28.255,
-    "tight": 0.103,
-    "alignment": 0.175,
-    "order": 0.119,
+    "dives": 30.292,
+    "hits": 24.042,
+    "life": 30.228,
+    "tight": 0.104,
+    "alignment": 0.179,
+    "order": 0.124,
     "gap": 0.107
    },
    "everyone": {
-    "Chaser": 62.3,
-    "Ambusher": 69.8,
-    "champion": 49.4,
-    "expert": 5.5,
-    "skilled": 3.9
+    "Chaser": 59.1,
+    "Ambusher": 67.4,
+    "champion": 43.4,
+    "expert": 3.1,
+    "skilled": 2.5
    }
   },
   {
-   "id": "selfish",
-   "hash": "5fc6512a8d2e7d82",
+   "id": "caring",
+   "hash": "84c321bee5416d14",
    "weights": 6658,
-   "name": "Selfish",
+   "name": "Caring",
    "author": "Ioannis Lamprou",
-   "method": "PPO, arms race with Champion",
-   "about": "Every bird for itself",
+   "method": "PPO, arms race, shared loss",
+   "about": "Minds when a neighbour is caught",
    "github": "jlamprou",
-   "score": 60.8,
-   "error": 1.8,
-   "worst": "Ambusher",
+   "score": 61.3,
+   "error": 2.5,
+   "worst": "champion",
    "against": {
-    "Chaser": 51.9,
-    "Ambusher": 67.6,
-    "champion": 62.9
+    "Chaser": 55.9,
+    "Ambusher": 60.3,
+    "champion": 67.9
    },
    "worlds": {
-    "Official": 60.8,
-    "Fog": 76.3,
-    "No shelter": 83.2
+    "Official": 61.3,
+    "Fog": 125.4,
+    "No shelter": 76.1
    },
    "habits": {
-    "dives": 28.375,
-    "hits": 22.625,
-    "life": 26.978,
-    "tight": 0.927,
-    "alignment": 0.917,
-    "order": 0.331,
+    "dives": 28.167,
+    "hits": 21.375,
+    "life": 29.443,
+    "tight": 0.905,
+    "alignment": 0.895,
+    "order": 0.337,
     "gap": 0.018
    },
    "everyone": {
-    "Chaser": 51.9,
-    "Ambusher": 67.6,
-    "champion": 62.9,
-    "expert": 12.7,
-    "skilled": 9.3
+    "Chaser": 55.9,
+    "Ambusher": 60.3,
+    "champion": 67.9,
+    "expert": 19.3,
+    "skilled": 9.7
    }
   },
   {
@@ -142,34 +143,34 @@
    "author": "Built in",
    "method": "Hand-written rule",
    "about": "Turns away from the falcon, ignores the others",
-   "score": 87,
-   "error": 1.8,
+   "score": 86.7,
+   "error": 1.7,
    "worst": "Chaser",
    "against": {
-    "Chaser": 98.6,
-    "Ambusher": 98.4,
-    "champion": 64.1
+    "Chaser": 98.8,
+    "Ambusher": 98,
+    "champion": 63.3
    },
    "worlds": {
-    "Official": 87,
-    "Fog": 119.6,
-    "No shelter": 96.4
+    "Official": 86.7,
+    "Fog": 118.5,
+    "No shelter": 91.9
    },
    "habits": {
-    "dives": 30.958,
-    "hits": 26.375,
-    "life": 26.879,
-    "tight": 0.264,
+    "dives": 31.167,
+    "hits": 26.417,
+    "life": 27.007,
+    "tight": 0.269,
     "alignment": 0.263,
-    "order": 0.186,
+    "order": 0.183,
     "gap": 0.1
    },
    "everyone": {
-    "Chaser": 98.6,
-    "Ambusher": 98.4,
-    "champion": 64.1,
-    "expert": 23.3,
-    "skilled": 20.3
+    "Chaser": 98.8,
+    "Ambusher": 98,
+    "champion": 63.3,
+    "expert": 15.3,
+    "skilled": 21
    }
   },
   {
@@ -181,34 +182,34 @@
    "method": "PPO, attention network",
    "about": "Learned to flock by itself",
    "github": "jlamprou",
-   "score": 113.7,
-   "error": 3.5,
-   "worst": "champion",
+   "score": 111,
+   "error": 3.8,
+   "worst": "Ambusher",
    "against": {
-    "Chaser": 82.8,
-    "Ambusher": 127.6,
-    "champion": 130.8
+    "Chaser": 95.1,
+    "Ambusher": 121.1,
+    "champion": 116.8
    },
    "worlds": {
-    "Official": 113.7,
-    "Fog": 150.1,
-    "No shelter": 213.3
+    "Official": 111,
+    "Fog": 132.5,
+    "No shelter": 198.8
    },
    "habits": {
-    "dives": 31.167,
-    "hits": 25.167,
-    "life": 26.905,
-    "tight": 0.744,
-    "alignment": 0.904,
-    "order": 0.411,
-    "gap": 0.04
+    "dives": 30.958,
+    "hits": 23.667,
+    "life": 27.435,
+    "tight": 0.736,
+    "alignment": 0.902,
+    "order": 0.38,
+    "gap": 0.041
    },
    "everyone": {
-    "Chaser": 82.8,
-    "Ambusher": 127.6,
-    "champion": 130.8,
-    "expert": 46,
-    "skilled": 20.5
+    "Chaser": 95.1,
+    "Ambusher": 121.1,
+    "champion": 116.8,
+    "expert": 53.9,
+    "skilled": 16
    }
   },
   {
@@ -220,34 +221,34 @@
    "author": "Built in",
    "method": "Hand-written rule",
    "about": "The classic three rules of flocking, and fleeing",
-   "score": 121.5,
-   "error": 2.1,
+   "score": 116.6,
+   "error": 1.9,
    "worst": "Ambusher",
    "against": {
-    "Chaser": 125.8,
-    "Ambusher": 133.6,
-    "champion": 105
+    "Chaser": 122.6,
+    "Ambusher": 125.8,
+    "champion": 101.5
    },
    "worlds": {
-    "Official": 121.5,
-    "Fog": 137.2,
-    "No shelter": 148.3
+    "Official": 116.6,
+    "Fog": 137.8,
+    "No shelter": 142.6
    },
    "habits": {
-    "dives": 31.042,
-    "hits": 28.792,
-    "life": 25.617,
-    "tight": 0.918,
-    "alignment": 0.949,
-    "order": 0.56,
+    "dives": 31.208,
+    "hits": 28.917,
+    "life": 24.911,
+    "tight": 0.919,
+    "alignment": 0.95,
+    "order": 0.588,
     "gap": 0.072
    },
    "everyone": {
-    "Chaser": 125.8,
-    "Ambusher": 133.6,
-    "champion": 105,
-    "expert": 47.5,
-    "skilled": 26
+    "Chaser": 122.6,
+    "Ambusher": 125.8,
+    "champion": 101.5,
+    "expert": 37,
+    "skilled": 36.3
    }
   },
   {
@@ -259,34 +260,34 @@
    "author": "Built in",
    "method": "Hand-written rule",
    "about": "Flies straight on and only avoids the edges",
-   "score": 234.1,
-   "error": 2.2,
+   "score": 231.6,
+   "error": 2.4,
    "worst": "Ambusher",
    "against": {
-    "Chaser": 242.4,
-    "Ambusher": 251.3,
-    "champion": 208.6
+    "Chaser": 238.3,
+    "Ambusher": 258.3,
+    "champion": 198.3
    },
    "worlds": {
-    "Official": 234.1,
-    "Fog": 237.3,
-    "No shelter": 266.4
+    "Official": 231.6,
+    "Fog": 229.7,
+    "No shelter": 247.3
    },
    "habits": {
-    "dives": 32.792,
-    "hits": 32.125,
-    "life": 20.922,
-    "tight": 0.167,
-    "alignment": 0.147,
-    "order": 0.168,
+    "dives": 32.708,
+    "hits": 31.125,
+    "life": 21.144,
+    "tight": 0.158,
+    "alignment": 0.143,
+    "order": 0.181,
     "gap": 0.11
    },
    "everyone": {
-    "Chaser": 242.4,
-    "Ambusher": 251.3,
-    "champion": 208.6,
-    "expert": 112.1,
-    "skilled": 117.3
+    "Chaser": 238.3,
+    "Ambusher": 258.3,
+    "champion": 198.3,
+    "expert": 120.8,
+    "skilled": 109.1
    }
   }
  ],
@@ -300,37 +301,37 @@
    "author": "Built in",
    "method": "Hand-written rule",
    "about": "Aims ahead of the easiest bird",
-   "score": 145.6,
-   "error": 2.3,
+   "score": 143.1,
+   "error": 1.9,
    "worst": "solitary",
    "against": {
-    "Straight": 251.3,
-    "Boids": 133.6,
-    "trained": 127.6,
-    "solitary": 69.8
+    "Straight": 258.3,
+    "Boids": 125.8,
+    "trained": 121.1,
+    "solitary": 67.4
    },
    "worlds": {
-    "Official": 145.6,
-    "Fog": 171.2,
-    "No shelter": 189.1
+    "Official": 143.1,
+    "Fog": 164.7,
+    "No shelter": 170.2
    },
    "habits": {
-    "dives": 30.875,
-    "hits": 30.563,
-    "life": 24.955,
-    "tight": 0.488,
-    "alignment": 0.552,
-    "order": 0.312,
-    "gap": 0.082
+    "dives": 30.688,
+    "hits": 30.313,
+    "life": 24.962,
+    "tight": 0.485,
+    "alignment": 0.553,
+    "order": 0.321,
+    "gap": 0.083
    },
    "everyone": {
-    "caring": 57.5,
-    "solitary": 69.8,
-    "selfish": 67.6,
-    "Runaway": 98.4,
-    "trained": 127.6,
-    "Boids": 133.6,
-    "Straight": 251.3
+    "selfish": 66.6,
+    "solitary": 67.4,
+    "caring": 60.3,
+    "Runaway": 98,
+    "trained": 121.1,
+    "Boids": 125.8,
+    "Straight": 258.3
    }
   },
   {
@@ -342,37 +343,37 @@
    "author": "Built in",
    "method": "Hand-written rule",
    "about": "Flies at the easiest bird and dives when close",
-   "score": 128.3,
+   "score": 128.8,
    "error": 1.6,
    "worst": "solitary",
    "against": {
-    "Straight": 242.4,
-    "Boids": 125.8,
-    "trained": 82.8,
-    "solitary": 62.3
+    "Straight": 238.3,
+    "Boids": 122.6,
+    "trained": 95.1,
+    "solitary": 59.1
    },
    "worlds": {
-    "Official": 128.3,
-    "Fog": 158.3,
-    "No shelter": 170.3
+    "Official": 128.8,
+    "Fog": 150.5,
+    "No shelter": 170.1
    },
    "habits": {
-    "dives": 31.063,
-    "hits": 28.406,
-    "life": 25.75,
-    "tight": 0.483,
+    "dives": 31,
+    "hits": 28.031,
+    "life": 26.053,
+    "tight": 0.479,
     "alignment": 0.55,
-    "order": 0.321,
+    "order": 0.317,
     "gap": 0.082
    },
    "everyone": {
-    "caring": 53.9,
-    "solitary": 62.3,
-    "selfish": 51.9,
-    "Runaway": 98.6,
-    "trained": 82.8,
-    "Boids": 125.8,
-    "Straight": 242.4
+    "selfish": 49.4,
+    "solitary": 59.1,
+    "caring": 55.9,
+    "Runaway": 98.8,
+    "trained": 95.1,
+    "Boids": 122.6,
+    "Straight": 238.3
    }
   },
   {
@@ -384,37 +385,37 @@
    "method": "PPO, attention network",
    "about": "Reads 24 birds with four attention heads",
    "github": "jlamprou",
-   "score": 123.4,
-   "error": 2.7,
+   "score": 115,
+   "error": 3.6,
    "worst": "solitary",
    "against": {
-    "Straight": 208.6,
-    "Boids": 105,
-    "trained": 130.8,
-    "solitary": 49.4
+    "Straight": 198.3,
+    "Boids": 101.5,
+    "trained": 116.8,
+    "solitary": 43.4
    },
    "worlds": {
-    "Official": 123.4,
-    "Fog": 134.8,
-    "No shelter": 158.5
+    "Official": 115,
+    "Fog": 129.7,
+    "No shelter": 141.5
    },
    "habits": {
-    "dives": 32.094,
-    "hits": 24.156,
-    "life": 25.57,
-    "tight": 0.478,
-    "alignment": 0.529,
-    "order": 0.31,
+    "dives": 32.188,
+    "hits": 22.469,
+    "life": 26.774,
+    "tight": 0.474,
+    "alignment": 0.528,
+    "order": 0.317,
     "gap": 0.083
    },
    "everyone": {
-    "caring": 66.9,
-    "solitary": 49.4,
-    "selfish": 62.9,
-    "Runaway": 64.1,
-    "trained": 130.8,
-    "Boids": 105,
-    "Straight": 208.6
+    "selfish": 53.3,
+    "solitary": 43.4,
+    "caring": 67.9,
+    "Runaway": 63.3,
+    "trained": 116.8,
+    "Boids": 101.5,
+    "Straight": 198.3
    }
   },
   {
@@ -426,37 +427,37 @@
    "method": "PPO, small plain network",
    "about": "The Expert falcon of the game",
    "github": "jlamprou",
-   "score": 52.8,
-   "error": 1.7,
+   "score": 53.7,
+   "error": 1.4,
    "worst": "solitary",
    "against": {
-    "Straight": 112.1,
-    "Boids": 47.5,
-    "trained": 46,
-    "solitary": 5.5
+    "Straight": 120.8,
+    "Boids": 37,
+    "trained": 53.9,
+    "solitary": 3.1
    },
    "worlds": {
-    "Official": 52.8,
-    "Fog": 56,
-    "No shelter": 84.6
+    "Official": 53.7,
+    "Fog": 57.4,
+    "No shelter": 91.4
    },
    "habits": {
-    "dives": 29.938,
-    "hits": 10.844,
-    "life": 27.037,
-    "tight": 0.478,
-    "alignment": 0.54,
-    "order": 0.301,
-    "gap": 0.083
+    "dives": 30.156,
+    "hits": 10.719,
+    "life": 28.984,
+    "tight": 0.477,
+    "alignment": 0.538,
+    "order": 0.315,
+    "gap": 0.082
    },
    "everyone": {
-    "caring": 13.7,
-    "solitary": 5.5,
-    "selfish": 12.7,
-    "Runaway": 23.3,
-    "trained": 46,
-    "Boids": 47.5,
-    "Straight": 112.1
+    "selfish": 15.7,
+    "solitary": 3.1,
+    "caring": 19.3,
+    "Runaway": 15.3,
+    "trained": 53.9,
+    "Boids": 37,
+    "Straight": 120.8
    }
   },
   {
@@ -468,37 +469,37 @@
    "method": "PPO, small plain network",
    "about": "The Skilled falcon of the game",
    "github": "jlamprou",
-   "score": 41.9,
-   "error": 1.8,
+   "score": 41,
+   "error": 2,
    "worst": "solitary",
    "against": {
-    "Straight": 117.3,
-    "Boids": 26,
-    "trained": 20.5,
-    "solitary": 3.9
+    "Straight": 109.1,
+    "Boids": 36.3,
+    "trained": 16,
+    "solitary": 2.5
    },
    "worlds": {
-    "Official": 41.9,
-    "Fog": 53,
-    "No shelter": 70.8
+    "Official": 41,
+    "Fog": 53.9,
+    "No shelter": 69.2
    },
    "habits": {
-    "dives": 29.219,
-    "hits": 8.688,
-    "life": 23.39,
-    "tight": 0.486,
-    "alignment": 0.54,
-    "order": 0.309,
+    "dives": 29.406,
+    "hits": 8.313,
+    "life": 29.698,
+    "tight": 0.474,
+    "alignment": 0.538,
+    "order": 0.326,
     "gap": 0.083
    },
    "everyone": {
-    "caring": 10.7,
-    "solitary": 3.9,
-    "selfish": 9.3,
-    "Runaway": 20.3,
-    "trained": 20.5,
-    "Boids": 26,
-    "Straight": 117.3
+    "selfish": 24,
+    "solitary": 2.5,
+    "caring": 9.7,
+    "Runaway": 21,
+    "trained": 16,
+    "Boids": 36.3,
+    "Straight": 109.1
    }
   }
  ]
