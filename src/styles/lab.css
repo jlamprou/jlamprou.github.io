@@ -25,7 +25,9 @@ html.paper.dark { background: #0f1413; }
 .lab-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.4rem; padding: 0 1.4rem; border-bottom: 1px solid var(--line); background: var(--sheet); }
 .lab-top a { color: var(--ink); text-decoration: none; }
 .lab-top .home { display: flex; align-items: center; gap: 0.45rem; font-weight: 600; }
-.lab-top .home svg { height: 1.5rem; width: auto; }
+.lab-top .home svg { height: 1.5rem; width: auto; fill: currentColor; overflow: visible; }
+.lab-top .home .line { fill: none; stroke: currentColor; stroke-width: 11; stroke-linejoin: round; stroke-dasharray: 1; }
+.lab-top .home .sail { transition: opacity 0.3s; }
 .lab-top a:hover { color: var(--blue); }
 .lab-top h1 { padding-left: 1.4rem; border-left: 1px solid var(--line); font-size: 1.12rem; font-stretch: 100%; letter-spacing: 0; }
 .lab-top nav { display: flex; }

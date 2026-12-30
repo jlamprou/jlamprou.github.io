@@ -1,7 +1,7 @@
 // The logo in the header draws itself when you point at it, and keeps doing so while the game or the next
 // page is loading. A drawing that has started is always finished.
 
-const root = document.documentElement, logo = document.querySelector(".top .name")
+const root = document.documentElement, logo = document.querySelector(".top .name, .lab-top .home")
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
 const draw = () => logo?.classList.add("drawing")

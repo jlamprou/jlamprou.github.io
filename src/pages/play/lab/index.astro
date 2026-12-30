@@ -15,7 +15,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
   </head>
   <body>
     <header class="lab-top">
-      <a class="home" href="/"><svg viewBox="-76 -112 152 224" aria-hidden="true"><path d="M7-100 64 4 0 0Z" fill="currentColor" /><path d="M7-100-7 100-64-4 64 4Z" fill="none" stroke="currentColor" stroke-width="11" stroke-linejoin="round" /></svg>Ioannis Lamprou</a>
+      <a class="home" href="/"><svg viewBox="-76 -112 152 224" aria-hidden="true"><path class="sail" d="M7-100 64 4 0 0Z" /><path class="line" pathLength="1" d="M7-100-7 100-64-4 64 4Z" /></svg>Ioannis Lamprou</a>
       <h1>Flock Lab</h1>
       <nav aria-label="Lab">{views.map(([id, name]) => <a href={`#${id}`} data-view={id}>{name}</a>)}</nav>
       <span class="links"><a href="/play/">Play the game</a><a href={repo}>GitHub</a></span>
@@ -171,7 +171,8 @@ python train.py --minutes 5</pre><button id="copy" class="b" type="button">Copy<
 
     <script>
       import { startLab } from "../../../scripts/lab"
-      startLab().catch((e) => { console.error(e); const p = document.getElementById("problem")!; p.textContent = "The lab could not start. Please reload the page."; p.hidden = false })
+      import { showLoading } from "../../../scripts/loading"
+      showLoading(startLab()).catch((e) => { console.error(e); const p = document.getElementById("problem")!; p.textContent = "The lab could not start. Please reload the page."; p.hidden = false })
     </script>
   </body>
 </html>
