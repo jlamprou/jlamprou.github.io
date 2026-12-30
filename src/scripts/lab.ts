@@ -4,6 +4,7 @@ import { RULES, type Pilot, type Result, type Side } from "../bench/play"
 import type { Ask, Flyer, Moment, Painted, Task, Told } from "./lab-worker"
 import { $, C, chart, clamp, colours, columns, dart, dots, el, lines, mean, repaint, says, sheet, write } from "./lab-draw"
 import { dropdown } from "./lab-pick"
+import { startGlide } from "./glide"
 import { startModels, type Known } from "./lab-models"
 import { PARTS, answer, flier, rule } from "./lab-study"
 
@@ -632,3 +633,4 @@ async function lab(board: Board, live: boolean) {
   addEventListener("resize", redress)
   requestAnimationFrame(frame)
 }
+startGlide()

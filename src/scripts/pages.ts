@@ -3,6 +3,7 @@
 import { enterPage, startSky } from "./sky"
 import { startHunt } from "./hunt"
 import { startReveal } from "./reveal"
+import { startGlide, stopGlide } from "./glide"
 import { drawLogo, showLoading } from "./loading"
 
 const $ = (selector: string, page: Document = document) => page.querySelector(selector)
@@ -45,6 +46,7 @@ function begin() {
 export function startPages() {
   startSky($("#flock") as HTMLCanvasElement)
   begin()
+  startGlide()
 
   const own = files(document), fresh = () => Math.random().toString(36).slice(2)
   // Every entry of the history remembers how far its page was scrolled
@@ -66,6 +68,7 @@ export function startPages() {
     $("main")!.replaceWith(main)
     if (foot) main.after(foot)
     document.documentElement.classList.add("hop")
+    stopGlide()
     scrollTo({ top: y, behavior: "instant" })
     if (hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView({ behavior: "instant" })
     // Screen readers and the keyboard go on from the top of the new page
@@ -99,12 +102,13 @@ export function startPages() {
     const url = new URL(link.href)
     if (!here(url) || (url.pathname === location.pathname && url.hash)) return
     e.preventDefault()
-    if (url.pathname === shown) { turn++; scrollTo({ top: 0, behavior: "smooth" }) } else go(url)
+    if (url.pathname === shown) { turn++; stopGlide(); scrollTo({ top: 0, behavior: "smooth" }) } else go(url)
   })
   addEventListener("popstate", (e) => {
     const to: string | undefined = e.state?.key
     if (location.pathname === shown) { // another place on the same page
       turn++
+      stopGlide()
       if (to && to !== key) { places.set(key, scrollY); key = to; if (places.has(to)) scrollTo({ top: places.get(to)!, behavior: "instant" }) }
       return
     }

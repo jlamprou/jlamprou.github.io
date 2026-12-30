@@ -1,5 +1,6 @@
 import { keep, kept } from "./keep"
-// The site background: mountains under a sky that follows the visitor's time of day. The birds in it are drawn by hunt.ts.
+import { STAMP_FRAGMENT, STAMP_VERTEX, stamper, Stamps } from "./stamps"
+// The site background: mountains under a sky that follows the visitor's time of day. The birds in it come from hunt.ts.
 
 const VERTEX = `#version 300 es
 out vec2 uv;
@@ -21,6 +22,13 @@ float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }`
+
+// Puts a finished picture on the screen
+const COPY = `#version 300 es
+precision highp float;
+in vec2 uv; out vec4 color;
+uniform sampler2D view;
+void main() { color = vec4(texture(view, uv).rgb, 1.); }`
 
 // Clouds are soft and take the most work, so they are drawn small and stretched
 const CLOUDS = `${HASH}
@@ -566,12 +574,16 @@ function moonPhase() {
 // The land and the wood are drawn in narrow strips, one per frame, to go easy on small graphics chips
 const STRIPS = 24, ROWS = 96
 
-// What the birds need to know to be part of this scene: its colours, where the light is (0 to 1, from
-// the top left), how far the land and the birds have risen, whether it is moving with the page, and the
-// outlines of what they can fly behind
-export const scenery: { look?: Look; light: [number, number]; sink: number; rise: number; moving?: boolean; game?: boolean; building?: Promise<void>; trees?: HTMLCanvasElement; hills?: HTMLCanvasElement } = { light: [0.74, 0.76], sink: 0, rise: 0 }
+// What the birds need to know to be part of this scene: its colours, where the light is (0 to 1, from the top left)
+// and how far the land and the birds have risen. The other way round, stamps is what the sky has to draw of them, and
+// fly asks them for something new. If there is no sky to draw them on, stage says so, and alone sends them off by themselves
+export const scenery: {
+  look?: Look; light: [number, number]; sink: number; rise: number; moving?: boolean; game?: boolean; building?: Promise<void>
+  stamps: Stamps; stage: Promise<boolean>; fly?: (now: number) => boolean; alone?: () => void
+} = { light: [0.74, 0.76], sink: 0, rise: 0, stamps: new Stamps(), stage: Promise.resolve(false) }
 
-let awake = () => {}, grow = () => {}
+export let awake = () => {}
+let grow = () => {}
 // How sharp the sky can be on this computer, for the next page
 const remembered = () => { try { return Math.min(1, Math.max(0.3, +(sessionStorage.getItem("sharp") ?? 1) || 1)) } catch { return 1 } }
 const lastSky = () => { try { return JSON.parse(sessionStorage.getItem("sky") ?? "null") as { clock: number; when: number } | null } catch { return null } }
@@ -589,17 +601,22 @@ export function enterPage() {
     button.addEventListener("click", () => { keep("motion", paused() ? "on" : "off"); label(); awake() })
   }
   label()
+  awake()
   grow()
 }
 // The page waits for every canvas in it, so the sky only takes its place once it can be drawn
-export const startSky = (place: HTMLCanvasElement) => drawSky(place.cloneNode() as HTMLCanvasElement, place)
-async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
-  const gl = canvas.getContext("webgl2", { alpha: false })
-  if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return // the CSS background stays
+export function startSky(place: HTMLCanvasElement) {
+  scenery.stage = new Promise((done) => drawSky(place.cloneNode() as HTMLCanvasElement, place, done))
+}
+async function drawSky(canvas: HTMLCanvasElement, place: HTMLCanvasElement, staged: (there: boolean) => void) {
+  // The CSS background stays, and the birds need a canvas of their own
+  const none = () => { scenery.stage = Promise.resolve(false); staged(false); scenery.alone?.() }
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false })
+  if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return none()
 
-  const program = (fragment: string) => {
+  const program = (fragment: string, vertex = VERTEX) => {
     const made = gl.createProgram()!
-    for (const [type, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]] as const) {
+    for (const [type, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
       const s = gl.createShader(type)!
       gl.shaderSource(s, code)
       gl.compileShader(s)
@@ -623,9 +640,9 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   }
   hold()
   let building = false // and nothing may be drawn meanwhile: the picture would wait for it, and the whole page for the picture
-  async function build(...sources: string[]) {
+  async function build(...sources: string[][]) {
     building = !side
-    const made = sources.map(program)
+    const made = sources.map(([fragment, vertex]) => program(fragment, vertex))
     // Resolves when the graphics card has done everything so far
     const done = async () => {
       const marker = side ? null : gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)
@@ -659,10 +676,10 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     }
     return made
   }
-  const first = await build(CLOUDS, RAYS, HEIGHTS, LAND, SCENE(false))
-  if (!first) return finished()
-  const [cloudy, traced, heights, land] = first
-  let scene = first[4], wood: typeof scene | undefined
+  const first = await build([CLOUDS], [RAYS], [HEIGHTS], [LAND], [COPY], [STAMP_FRAGMENT, STAMP_VERTEX], [SCENE(false)])
+  if (!first) { finished(); return none() }
+  const [cloudy, traced, heights, land, copy, stamped] = first
+  let scene = first[6], wood: typeof scene | undefined
   const texture = (unit: number, filter: number) => {
     const t = gl.createTexture()
     gl.activeTexture(gl.TEXTURE0 + unit)
@@ -676,6 +693,8 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   const heightTexture = texture(3, gl.LINEAR), heightBuffer = gl.createFramebuffer()
   const rayTexture = texture(2, gl.LINEAR), rayBuffer = gl.createFramebuffer()
   const woodTexture = texture(4, gl.LINEAR), woodBuffer = gl.createFramebuffer()
+  // The sky itself changes slowly. It is kept as a picture, and the birds are put on a copy of it
+  const viewTexture = texture(6, gl.LINEAR), viewBuffer = gl.createFramebuffer(), stamp = stamper(gl, stamped, 5, 1)
   let at: Record<string, WebGLUniformLocation | null> = {}
   function use(p: typeof scene) {
     gl!.useProgram(p.made)
@@ -686,6 +705,8 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   }
   use(traced)
   use(scene)
+  gl.useProgram(copy.made)
+  gl.uniform1i(copy.at("view"), 6)
   // Once the page is there: the wood, and the scene that shows it. The game page does not go down there
   let growing = false
   grow = () => {
@@ -696,15 +717,19 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     below().finally(finished)
   }
   async function below() {
-    const trees = await build(TREES), whole = trees && await build(SCENE(true))
+    const trees = await build([TREES]), whole = trees && await build([SCENE(true)])
     if (!whole) return
     wood = trees[0]
     use(whole[0])
+    // More to draw from here on, so what has been measured no longer counts
+    times = []
+    tried = 0
+    settled = false
     if (paused()) wake()
   }
   const cloudAt = [cloudy.at("time"), cloudy.at("aspect"), cloudy.at("sink")]
   const rayAt = Object.fromEntries(["aspect", "sink", "lift", "moon", "place"].map((name) => [name, traced.at(name)]))
-  let planted = ROWS, woods = [1, 1], small = [1, 1], tiny = [1, 1], size = [1, 1], shown = 0, strip = STRIPS, light = [0, 0, 0], ready = false, outlined: number[] = []
+  let planted = ROWS, woods = [1, 1], small = [1, 1], tiny = [1, 1], size = [1, 1], shown = 0, strip = STRIPS, light = [0, 0, 0], ready = false, bare = true, view = [1, 1], empty = true
   const sunward = () => {
     const up = look.moon > 0.5 ? 0.75 : Math.max(0.36, look.y * 1.05), v = [0.85, up, -0.12], l = Math.hypot(...v)
     return v.map((x) => x / l)
@@ -713,7 +738,7 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   function plant() {
     if (planted >= ROWS || !ready || !wood) return
     gl!.useProgram(wood.made)
-    gl!.uniform1f(wood.at("aspect"), canvas.width / canvas.height)
+    gl!.uniform1f(wood.at("aspect"), view[0] / view[1])
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, woodBuffer)
     gl!.viewport(0, 0, woods[0], woods[1])
     gl!.enable(gl!.SCISSOR_TEST)
@@ -724,14 +749,14 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     planted++
   }
   // Traces one strip of the land per frame, so that the page stays smooth
-  function trace(still: boolean) {
+  function trace() {
     const next = sunward()
     if (strip >= STRIPS) {
       if (Math.hypot(...next.map((v, i) => v - light[i])) < 0.012) return
       light = next
       strip = 0
     }
-    const width = canvas.width / canvas.height
+    const width = view[0] / view[1]
     gl!.useProgram(land.made)
     gl!.uniform1i(land.at("heights"), 3)
     gl!.uniform1f(land.at("aspect"), width)
@@ -748,11 +773,7 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     shown = 1 - shown
     gl!.activeTexture(gl!.TEXTURE1)
     gl!.bindTexture(gl!.TEXTURE_2D, lands[shown])
-    if (outlined !== size) {
-      // The shapes stay the same when the sun moves, so this is needed once for every window size
-      outlined = size
-      outlines(still)
-    }
+    bare = false
     if (!ready) {
       ready = true
       if (!canvas.isConnected) { place.replaceWith(canvas); void canvas.offsetWidth }
@@ -777,36 +798,6 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     gl!.deleteBuffer(store)
     gl!.deleteSync(sent)
   }
-  // The outlines at half the size
-  async function outlines(still: boolean) {
-    const mine = size, [w, h] = [mine[0] >> 1, mine[1] >> 1], pixels = new Uint8Array(w * h * 4)
-    const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
-    gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
-    gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
-    gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, landBuffer)
-    gl!.bindFramebuffer(gl!.DRAW_FRAMEBUFFER, target)
-    gl!.framebufferRenderbuffer(gl!.DRAW_FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.RENDERBUFFER, less)
-    gl!.blitFramebuffer(0, 0, mine[0], mine[1], 0, 0, w, h, gl!.COLOR_BUFFER_BIT, gl!.NEAREST)
-    gl!.bindFramebuffer(gl!.READ_FRAMEBUFFER, target)
-    if (still) gl!.readPixels(0, 0, w, h, gl!.RGBA, gl!.UNSIGNED_BYTE, pixels)
-    else await fetched(w, h, pixels)
-    gl!.deleteFramebuffer(target)
-    gl!.deleteRenderbuffer(less)
-    if (mine !== size || gl!.isContextLost()) return // the window has changed in the meantime
-    const outline = (depth: number) => {
-      const made = document.createElement("canvas"), pen = made.getContext("2d")!
-      made.width = w
-      made.height = h
-      const image = pen.createImageData(w, h), { data } = image
-      for (let y = 0; y < h; y++) for (let from = (h - 1 - y) * w * 4, to = y * w * 4, end = from + w * 4; from < end; from += 4, to += 4) if (pixels[from + 2] < depth) data[to + 3] = pixels[from + 3]
-      pen.putImageData(image, 0, 0)
-      return made
-    }
-    scenery.trees = outline(36)
-    if (!still) await new Promise((r) => setTimeout(r))
-    scenery.hills = outline(152)
-  }
-
   const isDark = () => document.documentElement.classList.contains("dark")
   const look = skyAt(isDark())
   let to = look, checked = 0, wasDark = isDark()
@@ -814,10 +805,13 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   let clock = memory ? memory.clock + (Date.now() - memory.when) / 1000 : 40 + Math.random() * 200, visit = 0, dusk = 1, fall = 0
 
   // How much of the way there is to go: the whole page, or one screen on a short one. The lake is always at the very bottom
-  const goal = () => { const down = document.documentElement.scrollHeight - innerHeight; return Math.min(1, Math.max(0, scrollY / (down > innerHeight / 2 ? down : innerHeight))) }
+  // The length of the page is only read when it changes: reading it makes the browser lay out the page
+  let down = 0
+  const measure = () => { down = document.documentElement.scrollHeight - innerHeight }
+  const goal = () => Math.min(1, Math.max(0, scrollY / (down > innerHeight / 2 ? down : innerHeight)))
   // seconds since the last time; 0 without animation, which finishes everything at once
   function draw(seconds: number) {
-    const still = !seconds, ease = still ? 1 : 1 - 0.92 ** (seconds * 60), aspect = canvas.width / canvas.height, now = performance.now()
+    const still = !seconds, ease = still ? 1 : 1 - 0.92 ** (seconds * 60), aspect = view[0] / view[1], now = performance.now()
     if (!checked || now - checked > 20000 || wasDark !== isDark()) { checked = now; wasDark = isDark(); to = skyAt(wasDark) }
     gl!.useProgram(scene.made)
     for (const key of COLOURS) {
@@ -854,9 +848,9 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
       gl!.uniform1f([at.time, at.aspect, at.sink][i], value)
     }
     // Without animation there is only this one frame, so finish the land at once
-    if (still) { do trace(true); while (strip < STRIPS); while (wood && planted < ROWS) plant() }
+    if (still) { do trace(); while (strip < STRIPS); while (wood && planted < ROWS) plant() }
     else if (ready && wood && planted < ROWS) plant()
-    else for (let k = outlined === size ? 1 : 4; k > 0; k--) trace(false) // faster while there is no land yet
+    else for (let k = bare ? 4 : 1; k > 0; k--) trace() // faster while there is no land yet
     if (!ready) return // nothing can be seen yet
     gl!.useProgram(cloudy.made)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, buffer)
@@ -872,10 +866,21 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     gl!.viewport(0, 0, tiny[0], tiny[1])
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
     gl!.useProgram(scene.made)
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, viewBuffer)
+    gl!.viewport(0, 0, view[0], view[1])
+    gl!.drawArrays(gl!.TRIANGLES, 0, 3)
+    empty = false
+    if (!pictured && !fall && (still ? wood : now - started > 2200) && !location.search.includes("hour=")) { pictured = true; picture() }
+  }
+
+  // What the visitor sees: the sky as it was drawn last, and on it the birds where they are now
+  function show() {
+    if (!ready || empty) return
+    gl!.useProgram(copy.made)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null)
     gl!.viewport(0, 0, canvas.width, canvas.height)
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
-    if (!pictured && !fall && (still ? wood : now - started > 2200) && !location.search.includes("hour=")) { pictured = true; picture() }
+    stamp(scenery.stamps, scenery.rise, scenery.sink)
   }
 
   // A picture of this sky, for the moment before the next page has drawn its own (see theme.js)
@@ -883,7 +888,7 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   const started = performance.now()
   async function picture() {
     try {
-      const theme = isDark(), top = look.top, w = Math.min(1600, canvas.width), h = Math.round((w * canvas.height) / canvas.width), pixels = new Uint8Array(w * h * 4)
+      const theme = isDark(), top = look.top, w = Math.min(1600, view[0]), h = Math.round((w * view[1]) / view[0]), pixels = new Uint8Array(w * h * 4)
       const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
       gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
       gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
@@ -910,6 +915,15 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     } catch { /* the same */ }
   }
 
+  function fit() {
+    view = sizes.map((v) => Math.round(v * sharp))
+    empty = true
+    gl!.activeTexture(gl!.TEXTURE6)
+    gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA8, view[0], view[1], 0, gl!.RGBA, gl!.UNSIGNED_BYTE, null)
+    gl!.bindFramebuffer(gl!.FRAMEBUFFER, viewBuffer)
+    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, viewTexture, 0)
+  }
+
   // A graphics card that cannot keep up gets a sky with fewer pixels, unless that does not help
   let sharp = remembered(), sizes = [1, 1], times: number[] = [], before = 0, tried = 0, was = sharp, settled = false
   function watch(now: number) {
@@ -921,28 +935,36 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     if (tried && mean > tried * 0.88) { settled = true; sharp = was }
     else if (mean > 21 && sharp > 0.3) { tried = mean; was = sharp; sharp = Math.max(0.3, sharp * Math.min(0.8, Math.max(0.5, Math.sqrt(16 / mean)))) }
     else { settled = tried > 0; return }
-    ;[canvas.width, canvas.height] = sizes.map((v) => Math.round(v * sharp))
+    fit()
     remember(sharp)
   }
 
+  // Without animation the sky stands still, but in the game the birds still fly
+  const running = () => (!paused() || !!scenery.game) && !document.hidden
   let frame = 0, last = 0, once = 0
   function loop(now: number) {
-    frame = paused() || document.hidden ? 0 : requestAnimationFrame(loop)
-    // Everything drifts slowly, so about 30 pictures a second are enough until the page is scrolled
-    const busy = !ready || strip < STRIPS || (wood && planted < ROWS)
-    scenery.moving = Math.abs(goal() - fall) > 0.0004
+    frame = running() ? requestAnimationFrame(loop) : 0
+    const busy = !ready || strip < STRIPS || (wood && planted < ROWS), still = paused()
+    if (!still) scenery.moving = Math.abs(goal() - fall) > 0.0004
     if (!ready || building) before = 0
     else if (!settled) watch(now)
-    if ((!busy && !scenery.moving && now - last < 27) || (building && ready)) return
-    const seconds = Math.min(0.1, Math.max(0.001, (now - last) / 1000))
-    last = now
-    clock += seconds
-    if (fall > 0.7) visit += seconds // the deer waits until you are there
-    draw(seconds)
+    if (building && ready) return
+    // Every new picture makes the browser put the whole page together again, so the sky waits for the birds. It drifts
+    // slowly: about 30 pictures a second are enough until the page is scrolled, and then half of a fast screen's
+    const flown = ready && !!scenery.fly?.(now)
+    if (!still && now - last >= (busy ? 0 : scenery.moving ? 10.5 : 27) && (busy || flown || !scenery.fly)) {
+      const seconds = Math.min(0.1, Math.max(0.001, (now - last) / 1000))
+      last = now
+      clock += seconds
+      if (fall > 0.7) visit += seconds // the deer waits until you are there
+      draw(seconds)
+    } else if (!flown) return
+    show()
   }
   const wake = () => {
-    if (paused()) { cancelAnimationFrame(frame); frame = 0; once ||= requestAnimationFrame(() => { once = 0; draw(0) }) }
-    else if (!frame && !document.hidden) { last = performance.now(); before = 0; frame = requestAnimationFrame(loop) }
+    if (paused()) once ||= requestAnimationFrame(() => { once = 0; draw(0); show() })
+    if (!running()) { cancelAnimationFrame(frame); frame = 0 }
+    else if (!frame) { last = performance.now(); before = 0; frame = requestAnimationFrame(loop) }
   }
   let drawnAt = "", later = 0
   const resize = () => {
@@ -950,9 +972,12 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     if (now === drawnAt || !clientWidth || !clientHeight) return
     drawnAt = now
     const most = gl.getParameter(gl.MAX_TEXTURE_SIZE)
-    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(5e6 / (clientWidth * clientHeight)), most / clientWidth)
-    sizes = [clientWidth * ratio, clientHeight * ratio]
-    ;[canvas.width, canvas.height] = sizes.map((v) => Math.round(v * sharp))
+    const ratio = Math.min(2, devicePixelRatio, most / clientWidth), less = Math.min(ratio, Math.sqrt(5e6 / (clientWidth * clientHeight)))
+    canvas.width = Math.round(clientWidth * ratio)
+    canvas.height = Math.round(clientHeight * ratio)
+    sizes = [clientWidth * less, clientHeight * less]
+    fit()
+    bare = true
     const share = Math.min(0.5, Math.sqrt(4e5 / (clientWidth * clientHeight)))
     small = [Math.ceil(clientWidth * share), Math.ceil(clientHeight * share)]
     gl.activeTexture(gl.TEXTURE0)
@@ -964,22 +989,22 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tiny[0], tiny[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, rayBuffer)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rayTexture, 0)
-    size = [canvas.width, Math.ceil(canvas.height / 2)]
+    size = [view[0], Math.ceil(view[1] / 2)]
     gl.activeTexture(gl.TEXTURE1)
     for (const t of [lands[1 - shown], lands[shown]]) {
       gl.bindTexture(gl.TEXTURE_2D, t)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size[0], size[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     }
-    const columns = Math.min(2048, canvas.width), rows = 1024
+    const columns = Math.min(2048, view[0]), rows = 1024
     gl.activeTexture(gl.TEXTURE3)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, columns, rows, 0, gl.RGBA, gl.HALF_FLOAT, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, heightBuffer)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, heightTexture, 0)
     gl.viewport(0, 0, columns, rows)
     gl.useProgram(heights.made)
-    gl.uniform1f(heights.at("aspect"), canvas.width / canvas.height)
+    gl.uniform1f(heights.at("aspect"), view[0] / view[1])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    woods = [canvas.width, Math.min(most, Math.round(canvas.height * WOOD))]
+    woods = [view[0], Math.min(most, Math.round(view[1] * WOOD))]
     gl.activeTexture(gl.TEXTURE4)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, woods[0], woods[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, woodBuffer)
@@ -987,10 +1012,12 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     planted = 0
     light = [0, 0, 0]
     strip = STRIPS
-    if (paused()) draw(0)
+    if (paused()) wake()
   }
   resize()
+  measure()
   wake()
+  staged(true)
 
   // After a graphics reset everything starts again on the same canvas
   const end = new AbortController(), { signal } = end
@@ -1001,6 +1028,10 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   awake = wake
   const themes = new MutationObserver(() => { if (paused()) wake() })
   themes.observe(document.documentElement, { attributeFilter: ["class"] })
+  const length = new ResizeObserver(() => { measure(); if (paused()) wake() })
+  length.observe(document.documentElement)
+  length.observe(document.body)
+  addEventListener("resize", measure, { signal })
   canvas.addEventListener("webglcontextlost", (e) => {
     e.preventDefault()
     cancelAnimationFrame(frame)
@@ -1011,9 +1042,10 @@ async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
     awake = grow = () => {}
     finished()
     themes.disconnect()
+    length.disconnect()
     canvas.classList.remove("on")
-    scenery.trees = scenery.hills = undefined
-    canvas.addEventListener("webglcontextrestored", () => drawSky(canvas), { once: true })
+    const again = () => { clearTimeout(over); drawSky(canvas, canvas, staged) }, over = setTimeout(() => { canvas.removeEventListener("webglcontextrestored", again); none() }, 5000)
+    canvas.addEventListener("webglcontextrestored", again, { once: true })
   }, { signal })
 
 }

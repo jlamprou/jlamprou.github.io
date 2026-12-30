@@ -49,7 +49,7 @@ function tidy(repo: string, folder: string) {
       if (node.type === "image") {
         const url = resolve(node.url ?? "", true)
         // A picture is loaded when it is about to come into view
-        return url ? [{ ...node, url, data: { hProperties: { loading: "lazy" } } }] : []
+        return url ? [{ ...node, url, data: { hProperties: { loading: "lazy", decoding: "async" } } }] : []
       }
       if (node.type === "heading") {
         // The page already shows the title, but a picture in it stays
@@ -75,7 +75,31 @@ function tidy(repo: string, folder: string) {
   }
 }
 
+// Width and height of a PNG, GIF or JPEG, which stand in its first bytes
+function size(b: DataView) {
+  if (b.getUint32(0) === 0x89504e47) return [b.getUint32(16), b.getUint32(20)]
+  if (b.getUint32(0) === 0x47494638) return [b.getUint16(6, true), b.getUint16(8, true)]
+  if (b.getUint16(0) !== 0xffd8) return
+  for (let i = 2; i + 9 < b.byteLength; i += 2 + b.getUint16(i + 2)) {
+    const kind = b.getUint16(i)
+    if (kind >= 0xffc0 && kind <= 0xffcf && ![0xffc4, 0xffc8, 0xffcc].includes(kind)) return [b.getUint16(i + 7), b.getUint16(i + 5)]
+  }
+}
+// With its size known, a picture has its place before it is loaded, and the page does not jump under the reader
+async function sized(html: string) {
+  const urls = [...new Set([...html.matchAll(/<img src="([^"]+)"/g)].map((found) => found[1]))]
+  const sizes = new Map(await Promise.all(urls.map(async (url) => {
+    try {
+      const r = await fetch(url.replaceAll("&#x26;", "&").replaceAll("&amp;", "&"), { headers: { Range: "bytes=0-65535" }, signal: AbortSignal.timeout(8000) })
+      return [url, r.ok ? size(new DataView(await r.arrayBuffer())) : undefined] as const
+    } catch {
+      return [url, undefined] as const
+    }
+  })))
+  return html.replace(/<img src="([^"]+)"/g, (tag, url) => { const s = sizes.get(url); return s ? `${tag} width="${s[0]}" height="${s[1]}"` : tag })
+}
+
 export async function readmeHtml(repo: string, readme: { text: string; folder: string }) {
   const processor = await createMarkdownProcessor({ remarkPlugins: [tidy(repo, readme.folder) as never], syntaxHighlight: false })
-  return (await processor.render(readme.text)).code
+  return sized((await processor.render(readme.text)).code)
 }
