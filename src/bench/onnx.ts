@@ -47,7 +47,7 @@ function readTensor(b: Uint8Array): [string, Tensor] {
   let name = "", type = 1, raw: Uint8Array | undefined
   const s: number[] = [], values: number[] = []
   new Reader(b).each((f, v, bytes) => {
-    if (f === 1) s.push(...packed(v, bytes))
+    if (f === 1) for (const x of packed(v, bytes)) s.push(x)
     else if (f === 2) type = v
     else if (f === 4) for (const x of bytes.length === 4 && v ? [v] : floats(bytes)) values.push(x)
     else if (f === 5 || f === 7) for (const x of packed(v, bytes)) values.push(x)
@@ -55,7 +55,8 @@ function readTensor(b: Uint8Array): [string, Tensor] {
     else if (f === 9) raw = bytes
     else if (f === 13 || f === 14) throw new Error("The weights must be inside the file, not in a second one")
   })
-  const n = s.reduce((x, y) => x * y, 1)
+  const n = size(s)
+  if (!raw && values.length !== n) throw new Error("Some weights are missing")
   if (!raw) return [name, { s, d: type === 7 ? Float64Array.from(values) : Float32Array.from(values) }]
   const v = new DataView(raw.buffer, raw.byteOffset, raw.length), read: Record<number, [number, (i: number) => number]> = {
     1: [4, (i) => v.getFloat32(i * 4, true)], 6: [4, (i) => v.getInt32(i * 4, true)], 7: [8, (i) => Number(v.getBigInt64(i * 8, true))], 9: [1, (i) => v.getUint8(i)], 11: [8, (i) => v.getFloat64(i * 8, true)],
@@ -81,8 +82,8 @@ function readNode(b: Uint8Array): Node {
         else if (g === 3) a.i = v
         else if (g === 4) a.s = text.decode(inner)
         else if (g === 5) a.t = readTensor(inner)[1]
-        else if (g === 7) (a.floats ??= []).push(...(inner.length === 4 ? [v] : floats(inner)))
-        else if (g === 8) (a.ints ??= []).push(...packed(v, inner))
+        else if (g === 7) for (const x of inner.length === 4 ? [v] : floats(inner)) (a.floats ??= []).push(x)
+        else if (g === 8) for (const x of packed(v, inner)) (a.ints ??= []).push(x)
       })
       node.attr[name] = a
     }
@@ -90,7 +91,17 @@ function readNode(b: Uint8Array): Node {
   return node
 }
 
-const size = (s: number[]) => s.reduce((a, b) => a * b, 1)
+// Files come from strangers, and a small one can ask for a lot. So there is a limit to one table, to everything that
+// is made in one run (2 GB), and to the calculations in one run (about 20 seconds)
+const MOST = { table: 5e7, made: 5e8, work: 2e10, layers: 5000 }
+let made = 0, worked = 0
+const working = (n: number) => { if ((worked += n) > MOST.work) throw new Error("The model takes too many calculations") }
+const making = (n: number) => { if ((made += n) > MOST.made) throw new Error("The model needs too much memory") }
+const size = (s: number[]) => {
+  const n = s.reduce((a, b) => a * b, 1)
+  if (s.length > 12 || !(n >= 0 && n <= MOST.table) || !Number.isInteger(n)) throw new Error("A layer is too large")
+  return n
+}
 const steps = (s: number[]) => { const out = new Array<number>(s.length); let k = 1; for (let i = s.length - 1; i >= 0; i--) { out[i] = k; k *= s[i] } return out }
 const axisOf = (a: number, n: number) => (a < 0 ? a + n : a)
 // Results go into the arrays of the last run, so that a match does not ask for fresh memory at every step
@@ -101,7 +112,7 @@ function floats32(n: number) {
   if (old?.length === n) { taken++; return old.fill(0) }
   return (shelf[taken++] = new Float32Array(n))
 }
-const make = (s: number[]): Tensor => { const n = size(s); if (!(n >= 0 && n < 5e7)) throw new Error("A layer is too large"); return { s, d: floats32(n) } }
+const make = (s: number[]): Tensor => ({ s, d: floats32(size(s)) })
 
 // Visits every element of shape s, with the matching positions in tensors of (broadcast) shapes
 function walk(s: number[], from: number[][], visit: (i: number, at: number[]) => void) {
@@ -166,7 +177,9 @@ function times(a: Tensor, b: Tensor): Tensor {
   if (a.s.length > 2 && b.s.length === 2) { const k = a.s.at(-1)!, out = times({ s: [a.d.length / k, k], d: a.d }, b); return { s: [...a.s.slice(0, -1), b.s[1]], d: out.d } }
   const x = a.s.length === 1 ? [1, ...a.s] : a.s, y = b.s.length === 1 ? [...b.s, 1] : b.s, m = x.at(-2)!, k = x.at(-1)!, n = y.at(-1)!
   if (y.at(-2) !== k) throw new Error(`Shapes do not fit together: [${a.s}] times [${b.s}]`)
-  const rest = shared(x.slice(0, -2), y.slice(0, -2)), out = make([...rest, m, n]), o = out.d, p = a.d, q = b.d
+  const rest = shared(x.slice(0, -2), y.slice(0, -2)), out = make([...rest, m, n])
+  working(out.d.length * k)
+  const o = out.d, p = a.d, q = b.d
   walk(rest, [x.slice(0, -2), y.slice(0, -2)], (i, [u, v]) => {
     table(o as Float32Array, i * m * n, p, u * m * k, q, v * k * n, m, k, n)
   })
@@ -258,10 +271,11 @@ const OPS: Record<string, Op> = {
     for (let i = 0, at = 0; i < before; i++) for (const t of x) { const n = t.d.length / before; d.set(t.d.subarray(i * n, (i + 1) * n), at); at += n }
     return { s, d }
   },
-  Split: ([x, sizes], a, node) => { const k = axisOf(a.axis?.i ?? 0, x!.s.length), n = node.out.length, by = list(sizes, a.split) ?? Array.from({ length: n }, (_, i) => Math.min(Math.ceil(x!.s[k] / n), x!.s[k] - i * Math.ceil(x!.s[k] / n))); let at = 0; return by.map((v) => pick(x!, whole(Array.from({ length: v }, () => at++)), k)) },
+  Split: ([x, sizes], a, node) => { const k = axisOf(a.axis?.i ?? 0, x!.s.length), n = node.out.length, fits = (v: number[]) => { if (v.some((q) => !(q >= 0)) || v.reduce((p, q) => p + q, 0) !== x!.s[k]) throw new Error("A split does not fit"); return v }, by = fits( list(sizes, a.split) ?? Array.from({ length: n }, (_, i) => Math.min(Math.ceil(x!.s[k] / n), x!.s[k] - i * Math.ceil(x!.s[k] / n)))); let at = 0; return by.map((v) => pick(x!, whole(Array.from({ length: v }, () => at++)), k)) },
   Slice: ([x, from, to, axes, by], a) => {
     let out = x!
     const f = list(from, a.starts)!, t = list(to, a.ends)!, ax = list(axes, a.axes) ?? f.map((_, i) => i), st = list(by) ?? f.map(() => 1)
+    if (st.some((v) => !v)) throw new Error("A slice cannot stand still")
     ax.forEach((v, i) => { const k = axisOf(v, x!.s.length), n = x!.s[k], fix = (p: number, low: number, high: number) => Math.min(high, Math.max(low, p < 0 ? p + n : p)), go: number[] = []; if (st[i] > 0) for (let p = fix(f[i], 0, n), e = fix(t[i], 0, n); p < e; p += st[i]) go.push(p); else for (let p = fix(f[i], 0, n - 1), e = fix(t[i], -1, n - 1); p > e; p += st[i]) go.push(p); out = pick(out, whole(go), k) })
     return out
   },
@@ -275,7 +289,7 @@ const OPS: Record<string, Op> = {
   Where: ([c, x, y]) => { const s = shared(c!.s, x!.s, y!.s), out = x!.d instanceof Float64Array ? { s, d: new Float64Array(size(s)) } : make(s); walk(s, [c!.s, x!.s, y!.s], (i, [t, u, v]) => (out.d[i] = c!.d[t] ? x!.d[u] : y!.d[v])); return out },
   Shape: ([x]) => whole(x!.s), Constant: (_, a) => a.value?.t ?? (a.value_ints ? whole(a.value_ints.ints!) : a.value_int ? { s: [], d: Float64Array.of(a.value_int.i!) } : a.value_floats ? { s: [a.value_floats.floats!.length], d: Float32Array.from(a.value_floats.floats!) } : { s: [], d: Float32Array.of(a.value_float?.f ?? 0) }),
   ConstantOfShape: ([to], a) => { const s = [...to!.d], v = a.value?.t; return { s, d: (v?.d instanceof Float64Array ? new Float64Array(size(s)) : make(s).d).fill(v?.d[0] ?? 0) } },
-  Range: ([a, b, c]) => { const n = Math.max(0, Math.ceil((b!.d[0] - a!.d[0]) / c!.d[0])); return { s: [n], d: Float64Array.from({ length: n }, (_, i) => a!.d[0] + i * c!.d[0]) } },
+  Range: ([a, b, c]) => { const n = Math.max(0, Math.ceil((b!.d[0] - a!.d[0]) / c!.d[0])); size([n]); return { s: [n], d: Float64Array.from({ length: n }, (_, i) => a!.d[0] + i * c!.d[0]) } },
 }
 const PLAIN = new Set(["Tanh", "Relu", "Sigmoid", "Gelu", "Elu", "LeakyRelu", "HardSwish", "Softplus"])
 
@@ -288,6 +302,7 @@ export class Model {
   layers: string[] = [] // what comes out of its activation functions, from first to last
   constructor(file: ArrayBuffer | Uint8Array, limits = LIMITS) {
     const b = file instanceof Uint8Array ? file : new Uint8Array(file)
+    made = worked = 0
     if (b.length > limits.bytes) throw new Error(`The file is larger than ${limits.bytes / 1e6} MB`)
     let graph: Uint8Array | undefined
     new Reader(b).each((f, _, bytes) => { if (f === 7) graph = bytes })
@@ -303,6 +318,7 @@ export class Model {
         if (f === 11) inputs.push({ name, s }); else this.outputs.push(name)
       }
     })
+    if (this.nodes.length > MOST.layers) throw new Error("The model has too many layers")
     this.inputs = inputs.filter((i) => !this.fixed.has(i.name))
     if (this.numbers > limits.numbers) throw new Error(`The model has ${this.numbers.toLocaleString("en")} weights; the limit is ${limits.numbers.toLocaleString("en")}`)
     const missing = [...new Set(this.nodes.map((n) => n.op))].filter((op) => !Object.hasOwn(OPS, op))
@@ -323,7 +339,10 @@ export class Model {
     }
   }
   private work(n: Node, values: Map<string, Tensor>) {
-    const made = OPS[n.op](n.in.map((i) => (i ? values.get(i) : undefined)), n.attr, n), all = Array.isArray(made) ? made : [made]
+    const given = n.in.map((i) => (i ? values.get(i) : undefined))
+    working(given.reduce((sum, t) => sum + (t ? t.d.length : 0), 0) * 8)
+    const got = OPS[n.op](given, n.attr, n), all = Array.isArray(got) ? got : [got]
+    for (const t of all) making(t.d.length)
     n.out.forEach((name, i) => { if (all[i]) values.set(name, all[i]) })
   }
   private shelves = new Map<number, Float32Array[]>()
@@ -334,7 +353,7 @@ export class Model {
     const rows = inputs[0].s[0]
     if (!this.shelves.has(rows)) { if (this.shelves.size > 8) this.shelves.clear(); this.shelves.set(rows, []) }
     shelf = this.shelves.get(rows)
-    taken = 0
+    taken = made = worked = 0
     try { for (const n of this.nodes) this.work(n, values) } finally { shelf = undefined }
     return values
   }
