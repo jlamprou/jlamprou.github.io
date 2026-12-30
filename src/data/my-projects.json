@@ -1,6 +1,6 @@
 {
   "user": "jlamprou",
-  "repos": ["Infini-Attention", "Fourier-Analysis-Networks-FAN", "HRVBioFeedback", "modern-tabnet"],
+  "repos": ["flock-benchmark", "Infini-Attention", "Fourier-Analysis-Networks-FAN", "HRVBioFeedback", "modern-tabnet"],
   "hide": [],
   "extra": [
     {

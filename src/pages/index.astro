@@ -8,11 +8,12 @@ import { PROJECTS } from "../entries"
 import { STARS_SHOWN_FROM } from "../github"
 import { homeSchema } from "../seo"
 
-// The most starred GitHub projects
+// The benchmark first, then the most starred GitHub projects
+const FIRST = "flock-benchmark"
 const code = PROJECTS
-  .map((page) => ({ href: page.href, title: page.title.split(":")[0], summary: page.summary, stars: page.repo?.stars ?? 0 }))
-  .sort((a, b) => b.stars - a.stars)
-  .slice(0, 4)
+  .map((page) => ({ href: page.href, title: page.title.split(":")[0], summary: page.summary, stars: page.repo?.stars ?? 0, first: page.slug === FIRST }))
+  .sort((a, b) => +b.first - +a.first || b.stars - a.stars)
+  .slice(0, 5)
 
 const skills = [
   { name: "Architectures", icon: "layers", text: "Transformers, state-space models (Mamba), linear and alternative attention, Mixture of Experts" },
@@ -108,7 +109,7 @@ const benchmarks = [
       <Heading icon="github" title="GitHub projects" href="/projects/" more="All projects" />
       <div class="three code">
         {code.map((item) => (
-          <div class="panel card">
+          <div class:list={["panel card", { wide: item.first }]}>
             <span class="badge"><Icon name="code" /></span>
             <h3><a href={item.href}>{item.title}</a></h3>
             <p>{item.summary}</p>

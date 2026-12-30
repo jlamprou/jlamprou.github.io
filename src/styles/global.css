@@ -172,6 +172,7 @@ html.dark .theme .moon { display: block; }
 @media (min-width: 800px) { .three { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .three.code { margin-top: 0; }
 @media (min-width: 800px) { .three.code { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.three.code .wide { grid-column: 1 / -1; }
 .three.code p:not(.fact) { max-width: 52ch; }
 .three p { margin-top: 0.471rem; }
 .card { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 1rem; align-content: start; }
@@ -239,12 +240,18 @@ article :not(pre) > code { background: var(--tint); padding: 0.1em 0.35em; borde
 html.dark article pre { background: var(--bg); color: var(--ink); }
 article pre { background: var(--ink); color: var(--bg); padding: 1rem 1.2rem; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
 article pre code { font-size: 1em; }
+.snippet { position: relative; }
+.snippet pre { padding-right: 3.4rem; }
+.copy { position: absolute; top: 0.45rem; right: 0.45rem; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 6px; background: var(--ink); color: var(--bg); }
+html.dark .copy { background: var(--bg); color: var(--ink); }
+.copy svg { width: 1rem; height: 1rem; opacity: 0.7; }
+.copy:is(:hover, :focus-visible) svg { opacity: 1; }
 article table { display: block; overflow-x: auto; border-collapse: collapse; }
 article :is(th, td) { text-align: left; padding: 0.45rem 1rem 0.45rem 0; border-bottom: var(--hair) solid var(--line); vertical-align: top; }
 article blockquote { padding-left: 1rem; border-left: 3px solid var(--line); color: var(--soft); }
 article hr { margin: 32px 0; border-top: var(--hair) solid var(--line); }
 article h4 { font-size: 1.118rem; font-weight: 700; margin: 1.882rem 0 0.353rem; }
-article p + p, article :is(ul, ol, table, pre, blockquote) + p, article p + ul { margin-top: 0.824rem; }
+article p + p, article :is(ul, ol, table, pre, .snippet, blockquote) + p, article p + ul { margin-top: 0.824rem; }
 article ul { list-style: disc; padding-left: 1.176rem; display: grid; gap: 0.471rem; }
 article li::marker { color: var(--coral); }
 article a { text-decoration: underline; text-decoration-color: var(--coral); text-decoration-thickness: 2px; text-underline-offset: 4px; }
@@ -253,7 +260,7 @@ article a:hover { color: var(--link); }
 .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; }
 article.panel { max-width: none; padding: clamp(1.2rem, 3vw, 2.8rem); }
 article.panel > * { max-width: 72ch; }
-article.panel > :is(pre, table) { max-width: 100%; }
+article.panel > :is(pre, .snippet, table) { max-width: 100%; }
 .body dl { align-self: start; }
 .body dt { display: flex; align-items: center; gap: 0.5rem; color: var(--soft); }
 .body dd { font-weight: 600; margin-top: 0.2rem; }

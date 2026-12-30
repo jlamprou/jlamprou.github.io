@@ -1,45 +1,27 @@
-const codeBlocks = document.querySelectorAll('pre:has(code)');
+// Adds a copy button to every code block of an article
+const icon = (name) => `<svg aria-hidden="true"><use href="/copy.svg#${name}"></use></svg>`
 
-//add copy btn to every code block on the dom
-codeBlocks.forEach((code) => {
-  //button icon
-  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
-  use.setAttribute('href', '/copy.svg#empty');
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.classList.add('copy-svg');
-  svg.appendChild(use);
-
-  //create button
-  const btn = document.createElement('button');
-  btn.appendChild(svg);
-  btn.classList.add('copy-btn');
-  btn.addEventListener('click', (e) => copyCode(e));
-
-  //container to fix copy button
-  const container = document.createElement('div');
-  container.classList.add('copy-cnt');
-  container.appendChild(btn);
-
-  //add to code block
-  code.classList.add('relative');
-  code.appendChild(container);
-});
-
-/**
-* @param {MouseEvent} event
-*/
-function copyCode(event) {
-  let codeBlock = getChildByTagName(event.currentTarget.parentElement.parentElement, 'CODE')
-  navigator.clipboard.writeText(codeBlock.innerText)
-  const use = getChildByTagName(getChildByTagName(event.currentTarget, 'svg'), 'use');
-  use.setAttribute('href', '/copy.svg#filled')
-  setTimeout(() => {
-    if (use) {
-      use.setAttribute('href', '/copy.svg#empty')
+for (const pre of document.querySelectorAll("article pre:has(code)")) {
+  // The button sits on a box around the code, so it stays in place when a long line is scrolled
+  const box = document.createElement("div"), button = document.createElement("button")
+  box.className = "snippet"
+  button.type = "button"
+  button.className = "copy"
+  button.innerHTML = icon("empty")
+  button.setAttribute("aria-label", "Copy the code")
+  pre.replaceWith(box)
+  box.append(pre, button)
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(pre.innerText.trimEnd())
+    } catch {
+      return
     }
-  }, 100);
-}
-
-function getChildByTagName(element, tagName) {
-  return Array.from(element.children).find((child) => child.tagName === tagName);
+    button.innerHTML = icon("filled")
+    button.setAttribute("aria-label", "Copied")
+    setTimeout(() => {
+      button.innerHTML = icon("empty")
+      button.setAttribute("aria-label", "Copy the code")
+    }, 1500)
+  })
 }
