@@ -4,15 +4,15 @@
 const root = document.documentElement, logo = document.querySelector(".top .name, .lab-top .home")
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 
-const draw = () => logo?.classList.add("drawing")
-logo?.addEventListener("pointerenter", draw)
+export const drawLogo = () => { if (!still.matches) logo?.classList.add("drawing") }
+logo?.addEventListener("pointerenter", drawLogo)
 logo?.addEventListener("animationend", (e) => { if ((e as AnimationEvent).animationName === "fill-again") logo.classList.remove("drawing") })
 
 // Once the line has run out, the logo is drawn one last time
 function finish() {
   if (!root.classList.contains("loading")) return
   if (!logo || still.matches) return root.classList.remove("loading")
-  logo.addEventListener("animationiteration", () => { root.classList.remove("loading"); draw() }, { once: true })
+  logo.addEventListener("animationiteration", () => { root.classList.remove("loading"); drawLogo() }, { once: true })
 }
 
 // Quick work shows nothing

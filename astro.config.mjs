@@ -7,8 +7,6 @@ import solidJs from "@astrojs/solid-js"
 // https://astro.build/config
 export default defineConfig({
   site: "https://jlamprou.github.io",
-  // Links load their page as soon as you point at them; the menu does it right away (Header.astro)
-  prefetch: { prefetchAll: true, defaultStrategy: "hover" },
   redirects: {
     "/search": "/projects/",
     // Addresses from before papers and projects were split

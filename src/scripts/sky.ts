@@ -569,26 +569,31 @@ const STRIPS = 24, ROWS = 96
 // What the birds need to know to be part of this scene: its colours, where the light is (0 to 1, from
 // the top left), how far the land and the birds have risen, whether it is moving with the page, and the
 // outlines of what they can fly behind
-export const scenery: { look?: Look; light: [number, number]; sink: number; rise: number; moving?: boolean; trees?: HTMLCanvasElement; hills?: HTMLCanvasElement } = { light: [0.74, 0.76], sink: 0, rise: 0 }
+export const scenery: { look?: Look; light: [number, number]; sink: number; rise: number; moving?: boolean; game?: boolean; building?: Promise<void>; trees?: HTMLCanvasElement; hills?: HTMLCanvasElement } = { light: [0.74, 0.76], sink: 0, rise: 0 }
 
-let awake = () => {}
+let awake = () => {}, grow = () => {}
 // How sharp the sky can be on this computer, for the next page
 const remembered = () => { try { return Math.min(1, Math.max(0.3, +(sessionStorage.getItem("sharp") ?? 1) || 1)) } catch { return 1 } }
 const lastSky = () => { try { return JSON.parse(sessionStorage.getItem("sky") ?? "null") as { clock: number; when: number } | null } catch { return null } }
 const remember = (value: number) => { try { sessionStorage.setItem("sharp", String(value)) } catch { /* the next page finds out by itself */ } }
 const quiet = matchMedia("(prefers-reduced-motion: reduce)"), paused = () => (kept("motion") ? kept("motion") === "off" : quiet.matches)
-export function startSky(canvas: HTMLCanvasElement) {
+const label = () => { const button = document.getElementById("motion"); if (button) button.textContent = paused() ? "Play background" : "Pause background" }
+quiet.addEventListener("change", label)
+// For every page that is opened, also when the sky was there already
+export function enterPage() {
+  scenery.game = !!document.querySelector("#hunt[data-full]")
   // The button works for the birds too, even where the sky cannot be drawn
-  const button = document.getElementById("motion"), label = () => { if (button) button.textContent = paused() ? "Play background" : "Pause background" }
+  const button = document.getElementById("motion")
   if (button) {
     button.hidden = false
     button.addEventListener("click", () => { keep("motion", paused() ? "on" : "off"); label(); awake() })
   }
   label()
-  quiet.addEventListener("change", label)
-  return drawSky(canvas)
+  grow()
 }
-async function drawSky(canvas: HTMLCanvasElement) {
+// The page waits for every canvas in it, so the sky only takes its place once it can be drawn
+export const startSky = (place: HTMLCanvasElement) => drawSky(place.cloneNode() as HTMLCanvasElement, place)
+async function drawSky(canvas: HTMLCanvasElement, place = canvas) {
   const gl = canvas.getContext("webgl2", { alpha: false })
   if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return // the CSS background stays
 
@@ -607,15 +612,47 @@ async function drawSky(canvas: HTMLCanvasElement) {
   // The graphics driver works on them while the page goes on. Asking for the result too early would hold everything up:
   // in Firefox for seconds, because it cannot tell when it is done. There a marker follows the work, and comes back after it
   const side = gl.getExtension("KHR_parallel_shader_compile")
+  let finished = () => {}
+  const hold = () => {
+    if (side || scenery.building) return
+    const job = new Promise<void>((done) => {
+      finished = () => { if (scenery.building === job) scenery.building = undefined; done() }
+      setTimeout(finished, 8000) // whatever happens, the birds will fly
+    })
+    scenery.building = job
+  }
+  hold()
   let building = false // and nothing may be drawn meanwhile: the picture would wait for it, and the whole page for the picture
   async function build(...sources: string[]) {
     building = !side
-    const made = sources.map(program), marker = side ? null : gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)
-    gl!.flush()
-    const busy = () => marker ? gl!.clientWaitSync(marker, 0, 0) === gl!.TIMEOUT_EXPIRED : !made.every((p) => gl!.getProgramParameter(p.made, side!.COMPLETION_STATUS_KHR))
-    for (let k = 0; k < 600 && !gl!.isContextLost() && (!k || busy()); k++) await new Promise((r) => setTimeout(r, 16))
+    const made = sources.map(program)
+    // Resolves when the graphics card has done everything so far
+    const done = async () => {
+      const marker = side ? null : gl!.fenceSync(gl!.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      gl!.flush()
+      const busy = () => marker ? gl!.clientWaitSync(marker, 0, 0) === gl!.TIMEOUT_EXPIRED : !made.every((p) => gl!.getProgramParameter(p.made, side!.COMPLETION_STATUS_KHR))
+      for (let k = 0; k < 600 && !gl!.isContextLost() && (!k || busy()); k++) await new Promise((r) => setTimeout(r, 16))
+      gl!.deleteSync(marker)
+    }
+    await done()
+    const right = made.every((p) => gl!.getProgramParameter(p.made, gl!.LINK_STATUS))
+    if (right && building) { // the driver only finishes a program when it is used, so each one draws a single dot
+      const dot = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
+      gl!.bindRenderbuffer(gl!.RENDERBUFFER, dot)
+      gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, 1, 1)
+      gl!.bindFramebuffer(gl!.FRAMEBUFFER, target)
+      gl!.framebufferRenderbuffer(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.RENDERBUFFER, dot)
+      gl!.viewport(0, 0, 1, 1)
+      for (const p of made) {
+        gl!.useProgram(p.made)
+        gl!.drawArrays(gl!.TRIANGLES, 0, 3)
+      }
+      gl!.deleteFramebuffer(target)
+      gl!.deleteRenderbuffer(dot)
+      await done()
+    }
     building = false
-    if (made.some((p) => !gl!.getProgramParameter(p.made, gl!.LINK_STATUS))) return
+    if (!right) return
     for (const p of made) {
       gl!.useProgram(p.made)
       gl!.uniform1i(p.at("once"), 1)
@@ -623,7 +660,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     return made
   }
   const first = await build(CLOUDS, RAYS, HEIGHTS, LAND, SCENE(false))
-  if (!first) return
+  if (!first) return finished()
   const [cloudy, traced, heights, land] = first
   let scene = first[4], wood: typeof scene | undefined
   const texture = (unit: number, filter: number) => {
@@ -649,7 +686,15 @@ async function drawSky(canvas: HTMLCanvasElement) {
   }
   use(traced)
   use(scene)
-  // Once the page is there: the wood, and the scene that shows it
+  // Once the page is there: the wood, and the scene that shows it. The game page does not go down there
+  let growing = false
+  grow = () => {
+    if (growing || !ready) return
+    if (scenery.game) return finished()
+    growing = true
+    hold()
+    below().finally(finished)
+  }
   async function below() {
     const trees = await build(TREES), whole = trees && await build(SCENE(true))
     if (!whole) return
@@ -708,7 +753,13 @@ async function drawSky(canvas: HTMLCanvasElement) {
       outlined = size
       outlines(still)
     }
-    if (!ready) { ready = true; canvas.classList.add("on"); setTimeout(below, 400); setTimeout(() => document.documentElement.style.setProperty("--sky", "none"), 1500) }
+    if (!ready) {
+      ready = true
+      if (!canvas.isConnected) { place.replaceWith(canvas); void canvas.offsetWidth }
+      canvas.classList.add("on")
+      setTimeout(grow, side ? 400 : 150)
+      setTimeout(() => document.documentElement.style.setProperty("--sky", "none"), 1500)
+    }
   }
   // The graphics card sends over what it has drawn while the page goes on
   async function fetched(w: number, h: number, pixels: Uint8Array) {
@@ -755,7 +806,6 @@ async function drawSky(canvas: HTMLCanvasElement) {
     if (!still) await new Promise((r) => setTimeout(r))
     scenery.hills = outline(152)
   }
-  const game = !!document.querySelector("#hunt[data-full]")
 
   const isDark = () => document.documentElement.classList.contains("dark")
   const look = skyAt(isDark())
@@ -795,7 +845,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
     gl!.uniform1f(at.stars, look.stars)
     gl!.uniform1f(at.moon, look.moon)
     // A high sun or moon is faint where it would be behind text: on narrow pages, and once you read on
-    gl!.uniform1f(at.veil, (aspect < 1.25 && !game ? 0.25 : 1) * (1 - 0.6 * read))
+    gl!.uniform1f(at.veil, (aspect < 1.25 && !scenery.game ? 0.25 : 1) * (1 - 0.6 * read))
     gl!.uniform2f(at.place, look.x, look.y)
     for (const [i, value] of [clock, aspect, sink].entries()) {
       gl!.useProgram(cloudy.made)
@@ -896,7 +946,7 @@ async function drawSky(canvas: HTMLCanvasElement) {
   }
   let drawnAt = "", later = 0
   const resize = () => {
-    const { clientWidth, clientHeight } = canvas, now = `${clientWidth} ${clientHeight} ${devicePixelRatio}`
+    const { clientWidth, clientHeight } = canvas.isConnected ? canvas : place, now = `${clientWidth} ${clientHeight} ${devicePixelRatio}`
     if (now === drawnAt || !clientWidth || !clientHeight) return
     drawnAt = now
     const most = gl.getParameter(gl.MAX_TEXTURE_SIZE)
@@ -958,7 +1008,8 @@ async function drawSky(canvas: HTMLCanvasElement) {
     end.abort()
     clearTimeout(later)
     cancelAnimationFrame(once)
-    awake = () => {}
+    awake = grow = () => {}
+    finished()
     themes.disconnect()
     canvas.classList.remove("on")
     scenery.trees = scenery.hills = undefined

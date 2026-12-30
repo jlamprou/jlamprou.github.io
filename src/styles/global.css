@@ -62,6 +62,7 @@ h2 { font-size: clamp(1.471rem, 3vw, 2rem); letter-spacing: -0.01em; }
 h3 { font-size: 1.176rem; font-stretch: 106%; }
 b, strong { font-weight: 650; }
 :focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+main:focus { outline: none; } /* pages.ts puts the focus there when it opens a page */
 ::selection { background: var(--coral); color: var(--on-coral); }
 
 .wrap { max-width: var(--page); margin-inline: auto; }

@@ -15,6 +15,7 @@ const projects = PROJECT_LIST.map((page) => ({
   note: page.stars ? `${page.stars} stars on GitHub` : undefined,
 }))
 
+const icons = { calendar: drawing("calendar").lines, star: drawing("star").lines }
 // A filter is only useful when it groups at least two projects
 const all = projects.flatMap((project) => project.tags)
 const tags = [...new Set(all)]
@@ -26,7 +27,8 @@ const tags = [...new Set(all)]
   <TitleBand title={PROJECTS.TITLE} text={PROJECTS.DESCRIPTION} />
   <div class="band">
     <div class="wrap">
-      <SearchCollection client:load tags={tags} projects={projects} icons={{ calendar: drawing("calendar").lines, star: drawing("star").lines }} />
+      {/* The search box, and with it the script, only comes with eight projects or more */}
+      {projects.length >= 8 ? <SearchCollection client:load tags={tags} projects={projects} icons={icons} /> : <SearchCollection tags={tags} projects={projects} icons={icons} />}
     </div>
   </div>
 </PageLayout>

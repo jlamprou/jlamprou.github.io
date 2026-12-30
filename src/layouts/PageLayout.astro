@@ -12,10 +12,9 @@ type Props = {
   schema?: object[]
   tags?: [string, string][]
   footer?: boolean
-  birds?: boolean
 }
 
-const { title, footer = true, birds = true, ...head } = Astro.props
+const { title, footer = true, ...head } = Astro.props
 ---
 
 <!doctype html>
@@ -25,26 +24,15 @@ const { title, footer = true, birds = true, ...head } = Astro.props
   </head>
   <body>
     <canvas id="flock" aria-hidden="true"></canvas>
-    {birds && <canvas id="birds" aria-hidden="true"></canvas>}
+    <canvas id="birds" aria-hidden="true"></canvas>
     <Header />
     <main>
       <slot />
     </main>
     {footer && <Footer />}
     <script>
-      import { startSky } from "../scripts/sky"
-      import { startHunt } from "../scripts/hunt"
-      import { startReveal } from "../scripts/reveal"
-      import { showLoading } from "../scripts/loading"
-      startReveal()
-      startSky(document.getElementById("flock") as HTMLCanvasElement)
-      if (document.getElementById("birds")) showLoading(startHunt()).catch((e) => {
-        console.error(e)
-        const game = document.querySelector("#hunt[data-full]"), sorry = document.createElement("p")
-        sorry.className = "sorry"
-        sorry.textContent = "The birds could not be loaded. Please check your connection and reload the page."
-        game?.append(sorry)
-      })
+      import { startPages } from "../scripts/pages"
+      startPages()
     </script>
   </body>
 </html>

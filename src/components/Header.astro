@@ -15,7 +15,7 @@ const github = SOCIALS.find((social) => social.NAME === "GitHub")!
     </a>
     <nav aria-label="Main">
       {LINKS.map((link) => (
-        <a href={link.HREF} data-astro-prefetch="viewport" aria-current={section === link.HREF ? "page" : undefined}><Icon name={icons[link.HREF]} />{link.HREF === "/play/lab/" ? <span><span class="long">Flock </span>Lab</span> : link.TEXT}</a>
+        <a href={link.HREF} aria-current={section === link.HREF ? "page" : undefined}><Icon name={icons[link.HREF]} />{link.HREF === "/play/lab/" ? <span><span class="long">Flock </span>Lab</span> : link.TEXT}</a>
       ))}
     </nav>
     <div class="side">

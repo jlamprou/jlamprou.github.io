@@ -7,27 +7,50 @@ import { keep, kept } from "./keep"
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector(selector) as T
 
+// The flock flies on when another page is opened, with the same birds
+const MOST = 700
+const beat = Float32Array.from({ length: MOST }, Math.random)
+// Many small, faint birds far away and a few large ones close by, in the order they are drawn
+const near = Float32Array.from({ length: MOST }, () => Math.random() ** 2).sort()
+let flock: Sky | undefined
+const networks = new Map<string, Promise<Float32Array>>()
+
 // The birds behind every page. A scripted falcon hunts them; on the start page and on /play/
-// the visitor's pointer is the falcon.
-export async function startHunt() {
-  const canvas = $<HTMLCanvasElement>("#birds"), g = canvas.getContext("2d")!, game = document.getElementById("hunt"), full = !!game?.hasAttribute("data-full")
+// the visitor's pointer is the falcon. The signal ends it, when another page is opened.
+export async function startHunt(signal: AbortSignal) {
+  const canvas = $<HTMLCanvasElement>("#birds"), game = document.getElementById("hunt"), full = !!game?.hasAttribute("data-full")
   const flocks = [...document.querySelectorAll<HTMLInputElement>("[name=birds]")], falcons = [...document.querySelectorAll<HTMLInputElement>("[name=falcon]")]
   const chosen = (list: HTMLInputElement[]) => list.findIndex((input) => input.checked)
-  const load = async (name: string) => {
-    const r = await fetch(`/game/${name}.bin?v=3`)
-    if (!r.ok) throw new Error(`HTTP ${r.status}`)
-    return new Float32Array(await r.arrayBuffer())
+  const load = (name: string) => {
+    let network = networks.get(name)
+    if (!network) {
+      network = fetch(`/game/${name}.bin?v=3`).then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return new Float32Array(await r.arrayBuffer())
+      })
+      networks.set(name, network)
+      network.catch(() => networks.delete(name))
+    }
+    return network
   }
   // Without the menus only the trained birds and the champion fly, and they have small files of their own
   const menu = flocks.length > 0
   const [all, hunters] = await Promise.all(menu ? [load("birds"), load("falcon")] : [load("birds-trained"), load("falcon-champion")])
+  // Firefox draws every canvas on the thread that also prepares the sky's programs, and the page waits for its
+  // canvases. So the birds come when that is done
+  if (scenery.building) {
+    canvas.classList.remove("on")
+    await scenery.building
+  }
+  if (signal.aborted) return
+  const g = canvas.getContext("2d")!
   const brain = () => {
     if (!menu) return all
     const k = which() // without the menu: the trained birds, which flock best
     return all.subarray(k * WEIGHTS, (k + 1) * WEIGHTS)
   }
 
-  let sky = new Sky(1, 4, H), scale = 1, width = 0, height = 0, tall = false
+  let sky = flock ?? new Sky(1, 4, H), scale = 1, width = 0, height = 0, tall = false
   let score = 0, idle = 99, watching = false, bare = false // a spectator's pointer does nothing
   // Best minute: the most catches in any 60 seconds of play, for each flock. The falcon's record was
   // measured in the same sky; the closest of a few screen sizes counts.
@@ -43,12 +66,8 @@ export async function startHunt() {
   const aim = { x: 0, y: 0 }
   // A catch: a ring, feathers that drift down the screen, and a +1 when it was yours
   let puffs: { x: number; y: number; age: number; mine: boolean; feathers: { a: number; far: number; size: number; spin: number }[] }[] = [], trail: [number, number][] = []
-  const MOST = 700
   const rolls = new Float32Array(MOST).fill(1)
   let roll = 1, tuck = 0
-  const beat = Float32Array.from({ length: MOST }, Math.random)
-  // Many small, faint birds far away and a few large ones close by, in the order they are drawn
-  const near = Float32Array.from({ length: MOST }, () => Math.random() ** 2).sort()
 
   let ink = "", dark = true
   const theme = () => { dark = document.documentElement.classList.contains("dark"); ink = dark ? "#ffc4ae" : "#a82c16" }
@@ -72,15 +91,17 @@ export async function startHunt() {
 
   function resize() {
     const ratio = Math.min(2, devicePixelRatio)
-    width = canvas.width = Math.round(canvas.clientWidth * ratio)
-    height = canvas.height = Math.round(canvas.clientHeight * ratio)
+    width = Math.round(canvas.clientWidth * ratio)
+    height = Math.round(canvas.clientHeight * ratio)
+    if (canvas.width !== width) canvas.width = width // this also wipes it
+    if (canvas.height !== height) canvas.height = height
     // On a tall screen the world lies on its side, so the birds always fly in a wide sky
     tall = height > width
     scale = Math.min(width, height) / 2 / H
     const W = Math.max(width, height) / 2 / scale, area = canvas.clientWidth * canvas.clientHeight
     // More birds on larger screens; small changes, such as a phone's address bar, keep the flock
     const birds = Math.round(Math.min(MOST, MOST * (area / 4e6) ** 0.4))
-    if (Math.abs(birds - sky.n) > sky.n * 0.1) { sky = new Sky(birds, W, H); gather() }
+    if (Math.abs(birds - sky.n) > sky.n * 0.1) { flock = sky = new Sky(birds, W, H); gather() }
     sky.W = W
   }
 
@@ -159,7 +180,7 @@ export async function startHunt() {
   const inside = { open: false }, about = document.querySelector<HTMLDetailsElement>("#about-birds"), brains = about && startBrains(about, (k) => all.subarray(k * WEIGHTS, (k + 1) * WEIGHTS), hunters.subarray(2 * FALCON_WEIGHTS, 3 * FALCON_WEIGHTS))
   about?.addEventListener("toggle", () => { inside.open = about.open; if (about.open) idle = 99; else brains!.close() })
 
-  let risen = 0
+  let risen = -1
   function draw(now: number) {
     // As you scroll down, the birds stay behind up in the sky
     if (risen !== scenery.rise) { risen = scenery.rise; canvas.style.transform = risen ? `translateY(${-100 * risen}%)` : "" }
@@ -319,15 +340,15 @@ export async function startHunt() {
   }
   document.getElementById("sky-only")?.addEventListener("click", () => strip(true))
   wayBack?.addEventListener("click", () => strip(false))
-  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) strip(false) })
-  for (const kind of ["pointermove", "pointerdown", "keydown"] as const) addEventListener(kind, () => { if (bare) stir() }, { passive: true })
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) strip(false) }, { signal })
+  for (const kind of ["pointermove", "pointerdown", "keydown"] as const) addEventListener(kind, () => { if (bare) stir() }, { passive: true, signal })
   const point = (e: MouseEvent) => {
     const x = (e.clientX / innerWidth - 0.5) * width / scale, y = (0.5 - e.clientY / canvas.clientHeight) * height / scale
     aim.x = tall ? y : x
     aim.y = tall ? -x : y
     idle = 0
   }
-  if (game) addEventListener("pointermove", (e) => { if (!watching && !bare && e.pointerType !== "touch" && !(e.target as Element).closest?.(".options")) point(e) }, { passive: true })
+  if (game) addEventListener("pointermove", (e) => { if (!watching && !bare && e.pointerType !== "touch" && !(e.target as Element).closest?.(".options")) point(e) }, { passive: true, signal })
   // A click or tap on open sky is a dive; the page keeps scrolling and working as usual
   const strike = (e: MouseEvent) => {
     if ((e.target as Element).closest("a, button, input, label, summary, .panel")) return
@@ -338,9 +359,9 @@ export async function startHunt() {
   // iPhones send no click for a tap on something that is not a button, so a short touch counts by itself
   let down = { x: 0, y: 0, t: -1e9 }, tapped = -1e9
   if (game) {
-    addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") down = { x: e.clientX, y: e.clientY, t: e.isPrimary ? e.timeStamp : -1e9 } }, { passive: true })
-    addEventListener("pointerup", (e) => { if (e.pointerType === "touch" && e.timeStamp - down.t < 400 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) { tapped = e.timeStamp; strike(e) } })
-    addEventListener("click", (e) => { if (e.timeStamp - tapped > 700) strike(e) })
+    addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") down = { x: e.clientX, y: e.clientY, t: e.isPrimary ? e.timeStamp : -1e9 } }, { passive: true, signal })
+    addEventListener("pointerup", (e) => { if (e.pointerType === "touch" && e.timeStamp - down.t < 400 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12) { tapped = e.timeStamp; strike(e) } }, { signal })
+    addEventListener("click", (e) => { if (e.timeStamp - tapped > 700) strike(e) }, { signal })
   }
 
   for (const input of flocks) input.addEventListener("change", () => {
@@ -350,9 +371,9 @@ export async function startHunt() {
 
   // The menus close when you go back to the hunt
   const menus = [...document.querySelectorAll<HTMLDetailsElement>(".hud details")], close = () => { for (const menu of menus) menu.open = false }
-  addEventListener("pointerdown", (e) => { if (!menus.some((menu) => menu.contains(e.target as Node))) close() })
-  addEventListener("keydown", (e) => { if (e.key === "Escape") strip(false) })
-  addEventListener("keydown", (e) => { if (e.key === "Escape" || (e.key === "Enter" && (e.target as Element).matches(".pick input"))) close() })
+  addEventListener("pointerdown", (e) => { if (!menus.some((menu) => menu.contains(e.target as Node))) close() }, { signal })
+  addEventListener("keydown", (e) => { if (e.key === "Escape") strip(false) }, { signal })
+  addEventListener("keydown", (e) => { if (e.key === "Escape" || (e.key === "Enter" && (e.target as Element).matches(".pick input"))) close() }, { signal })
   for (const row of document.querySelectorAll(".pick label")) row.addEventListener("pointerup", () => setTimeout(close, 120))
 
   let last = 0, owed = 0, frame = 0
@@ -371,20 +392,32 @@ export async function startHunt() {
     hud()
     wake()
   }
-  const wake = () => { if (!frame && !paused() && !document.hidden) frame = requestAnimationFrame(loop) }
+  const wake = () => { if (!frame && !signal.aborted && !paused() && !document.hidden) frame = requestAnimationFrame(loop) }
   const back = () => { last = performance.now(); wake() }
   // While paused the birds still belong to the scene: they follow it, one frame after the sky has drawn itself
   let after = 0
-  const follow = () => { if (!paused() || after) return; after = requestAnimationFrame(() => { after = requestAnimationFrame(() => { after = 0; draw(last) }) }) }
-  addEventListener("scroll", follow, { passive: true })
-  calm.addEventListener("change", () => { back(); follow() })
-  document.addEventListener("visibilitychange", back)
+  const follow = () => { if (!paused() || after || signal.aborted) return; after = requestAnimationFrame(() => { after = requestAnimationFrame(() => { after = 0; draw(last) }) }) }
+  addEventListener("scroll", follow, { passive: true, signal })
+  calm.addEventListener("change", () => { back(); follow() }, { signal })
+  document.addEventListener("visibilitychange", back, { signal })
   document.getElementById("motion")?.addEventListener("click", () => setTimeout(back))
-  new MutationObserver(() => { theme(); if (paused()) follow(); else draw(last) }).observe(document.documentElement, { attributeFilter: ["class"] })
-  new ResizeObserver(() => { resize(); draw(last) }).observe(canvas)
+  const themes = new MutationObserver(() => { theme(); if (paused()) follow(); else draw(last) }), sizes = new ResizeObserver(() => { resize(); draw(last) })
+  themes.observe(document.documentElement, { attributeFilter: ["class"] })
+  sizes.observe(canvas)
   // Bright on the opening screen, quieter behind the reading; small screens are all reading
-  const hero = document.querySelector(".hero, .title")
-  if (hero) new IntersectionObserver(([e]) => canvas.classList.toggle("quiet", !e.isIntersecting || innerWidth <= 800), { rootMargin: "-40% 0px -40% 0px" }).observe(hero)
+  const hero = document.querySelector(".hero, .title"), opening = new IntersectionObserver(([e]) => canvas.classList.toggle("quiet", !e.isIntersecting || innerWidth <= 800), { rootMargin: "-40% 0px -40% 0px" })
+  if (hero) opening.observe(hero)
+  else canvas.classList.remove("quiet")
+
+  signal.addEventListener("abort", () => {
+    cancelAnimationFrame(frame)
+    cancelAnimationFrame(after)
+    for (const observer of [themes, sizes, opening]) observer.disconnect()
+    brains?.close()
+    clearTimeout(still)
+    page.classList.remove("sky-only", "stirred")
+    if (bare && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  })
 
   theme(); resize(); back()
   if (paused()) draw(0)
