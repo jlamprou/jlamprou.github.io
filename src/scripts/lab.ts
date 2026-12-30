@@ -509,7 +509,7 @@ async function lab(board: Board, live: boolean) {
   for (const k of ["dragover", "dragleave", "drop"]) document.addEventListener(k, (e) => { e.preventDefault(); drop.classList.toggle("over", k === "dragover"); const f = (e as DragEvent).dataTransfer?.files[0]; if (k === "drop" && f) { location.hash = "yours"; open(f) } })
   for (const id of ["heat", "links", "trails"]) $(id).addEventListener("change", () => (stale = true))
 
-  // ---- Measuring: whole matches in the background, the same ones as the judge plays
+  // ---- Measuring: whole matches in the background, like those of the judge, but from the practice starts: its own are secret
   function measure(tasks: Omit<Task, "id">[], tick: (n: number) => void, stopper?: (halt: (why: Error) => void) => void) {
     return new Promise<Result[]>((yes, no) => {
       const crew = Array.from({ length: Math.min(tasks.length, clamp((navigator.hardwareConcurrency || 4) - 2, 1, 6)) }, () => new Worker(new URL("./lab-worker.ts", import.meta.url), { type: "module" })), out: Result[] = []
@@ -551,7 +551,7 @@ async function lab(board: Board, live: boolean) {
     const place = board[side].filter((e) => (side === "prey" ? e.score < +score.toFixed(1) : e.score > +score.toFixed(1))).length + 1, each = panel.map((p, k) => ({ name: p.name, v: mean(got.slice(k * seeds.length, (k + 1) * seeds.length).map((r) => r.catches)) })), most = Math.max(...each.map((x) => x.v))
     ladder()
     $("own-against").replaceChildren(...each.map((x) => { const li = el("li"), i = el("i"); i.style.setProperty("--v", String(x.v / most)); li.append(el("span", `${side === "prey" ? "Hunted by" : "Hunting"} ${x.name}`), i, el("em", x.v.toFixed(1))); return li }))
-    return `${score.toFixed(1)} birds a minute, place ${place} of ${board[side].length + 1}`
+    return `About ${Math.round(score)} birds a minute, around place ${place} of ${board[side].length + 1}. The judge uses other starting positions.`
   }))
   $("watch-own").addEventListener("click", async () => { await use(card_, MINE); look(card_); location.hash = "match" })
 

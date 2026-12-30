@@ -10,7 +10,8 @@ export const PARTS: Record<Side, { name: string; hue: "red" | "blue" | "soft"; a
   predator: [{ name: "Easiest birds", hue: "blue", at: [[OWN, PREDATOR_OBS]] }, { name: "Crowds", hue: "soft", at: [[8, OWN]] }, { name: "Edges", hue: "soft", at: [[2, 6]] }, { name: "Itself", hue: "soft", at: [[0, 2], [6, 8]] }],
 }
 // Falcons may answer for one row only, as in a match; here we ask about many. So those get their rows one by one
-const single = (act: Pilot["act"]): Pilot => ({ act: (obs, rows) => { const out = new Float32Array(rows * 3); for (let k = 0; k < rows; k++) out.set(Array.from(act(obs.subarray(k * PREDATOR_OBS, (k + 1) * PREDATOR_OBS), 1)), k * 3); return out } })
+// One row passes through untouched: in a match, even the rounding must be the same as the judge's
+const single = (act: Pilot["act"]): Pilot => ({ act: (obs, rows) => { if (rows === 1) return act(obs, 1); const out = new Float32Array(rows * 3); for (let k = 0; k < rows; k++) out.set(Array.from(act(obs.subarray(k * PREDATOR_OBS, (k + 1) * PREDATOR_OBS), 1)), k * 3); return out } })
 export const rule = (side: Side, id: string): Pilot => { const { act } = RULES[side][id].pilot; return side === "prey" ? { act } : single(act) }
 export function flier(model: Model, side: Side): Pilot {
   const pilot = network(model, side)
