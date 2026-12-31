@@ -1,5 +1,6 @@
 """A small PyTorch for the browser. The same code runs with the real one, on your own computer."""
 import contextlib
+import io
 import math
 import pickle
 import sys
@@ -123,14 +124,23 @@ def result_type(*a): return np.result_type(*[_bare(v) for v in a])
 def save(what, path):
     with (contextlib.nullcontext(path) if hasattr(path, "write") else open(path, "wb")) as f:
         pickle.dump(what, f)
+    if not hasattr(path, "write"):
+        _lab.saved(str(path))  # the page keeps last.pt, so that a training can go on another day
 
 
 def load(path, map_location=None, weights_only=True):
     with (contextlib.nullcontext(path) if hasattr(path, "read") else open(path, "rb")) as f:
-        return pickle.load(f)
+        data = f.read()
+    if data[:2] != b"PK":
+        return pickle.loads(data)
+    out = {}  # from an earlier version of Flock Lab: actor/layers.0.weight, ...
+    for name, v in np.load(io.BytesIO(data)).items():
+        box, _, rest = name.partition("/")
+        (out.setdefault(box, {}) if rest else out)[rest or box] = Tensor(v)
+    return out
 
 
-def _pack(t): return _unpack, (t.data, t.requires_grad, type(t))
+def _pack(t): return _unpack, (np.asarray(t.data), t.requires_grad, type(t))  # always on the processor
 def _unpack(data, grad, kind):
     t = kind.__new__(kind)
     Tensor.__init__(t, data, grad)

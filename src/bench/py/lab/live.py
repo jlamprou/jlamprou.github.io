@@ -6,6 +6,7 @@
     live.log(loss=0.31, entropy=1.2)                # any numbers of your own, each with its own small chart
     live.note("Now against Champion")               # marks this moment on the chart
     live.sky(sky)                                   # films the practice: after every step
+    live.average(weights)                           # lets the lab use every core of the processor: after every round
 
 net is a PyTorch network, or an .onnx file (its path, or its bytes).
 """
@@ -36,7 +37,7 @@ class Line:
             self.join *= 2
 
 
-lines, notes = {}, []  # lines: (side or "", name) -> Line
+lines, notes, shares = {}, [], {}  # lines: (side or "", name) -> Line. shares: how much each opponent plays, from practice.py
 
 
 def draw(t, group, values):
@@ -58,13 +59,56 @@ def note(text):
     del notes[:-40]
 
 
+# On the processor there can be several copies of one training, each on a core of its own. rank: which one this is. Only the first one talks
+rank, copies, clock = _lab.rank(), _lab.copies(), 0.0
+
+
+def minutes():
+    """Since it began. Several copies share one clock, which moves on whenever they agree. So they all decide the same."""
+    return clock if copies > 1 else (time.time() - began) / 60
+
+
+def _agree(weights, first, numbers):
+    global clock
+    if copies == 1:
+        return numbers or {}
+    from pyodide.ffi import run_sync
+    all_ = [w.data for w in weights]
+    flat = np.concatenate([np.asarray(a, "f4").ravel() for a in all_])
+    got, at = json.loads(run_sync(_lab.agree(first, flat.__array_interface__["data"][0], flat.size, json.dumps(numbers or {})))), 0
+    for a in all_:
+        a[...] = flat[at:at + a.size].reshape(a.shape)
+        at += a.size
+    clock = got["minutes"]
+    return got["numbers"]
+
+
+def same(weights):
+    """Every copy begins with the weights of the first one."""
+    _agree(weights, True, None)
+
+
+def average(weights, numbers=None):
+    """A training that calls this runs on several cores at once. Every copy plays games of its own, and here they agree on the
+    average of what they have learned. numbers: such as the rates. They are averaged too, and given back."""
+    return _agree(weights, False, numbers)
+
+
+def mixed(side, wanted):
+    """The buttons on the page can change the shares while it trains."""
+    from flock import wait
+    wait(_lab.breathe())
+    now = json.loads(_lab.mixed(side))
+    return {name: now[name] for name in wanted if now.get(name)} if now.keys() >= wanted.keys() else wanted
+
+
 film = {"frames": [], "who": None, "next": 0, "version": 0}
 
 
 def sky(flock, game=0, seconds=3, wait=True, prey=None, predator=None):
     """Shows what is going on: call it after every step. It films one game for a moment, and begins again when that was seen.
     prey, predator: who plays in it, if you want the lab to look inside its head as well."""
-    if not film["frames"] and wait and time.time() < film["next"]:
+    if rank or not film["frames"] and wait and time.time() < film["next"]:
         return
     now, who = flock.frame(game), (prey, predator)
     if film["frames"] and (film["who"] != who or len(film["frames"][0]) != len(now)):
@@ -81,7 +125,10 @@ def sky(flock, game=0, seconds=3, wait=True, prey=None, predator=None):
 
 
 def show(net, side, catches=None, left=None, name=None, every=2):
-    """net: None only hands over your numbers and notes. side: "prey" or "predator". catches: a minute, in your practice, or a dict with one number for each opponent. left: seconds until the end, if you know it."""
+    """net: None only hands over your numbers and notes. side: "prey" or "predator". catches: a minute, in your practice, or a dict with one number for each opponent. left: seconds until the end, if you know it.
+    A new model is only prepared every few seconds, so this can be called in every round. Tells whether it was this time."""
+    if rank:
+        return False
     if net is None:
         return _lab.show("", json.dumps({"numbers": draw(0, "", {}), "notes": notes, "seconds": round(time.time() - began, 1)}), 0, 0)
     now = time.time()
@@ -94,9 +141,9 @@ def show(net, side, catches=None, left=None, name=None, every=2):
     if catches is not None:
         draw(m["seconds"], side, {"": catches})
     m["points"] = list(lines[side, ""].points) if (side, "") in lines else []
-    m["numbers"], m["notes"] = draw(0, "", {}), list(notes)
+    m["numbers"], m["notes"], m["shares"] = draw(0, "", {}), list(notes), shares.get(side)
     data = np.empty(0, "u1")
-    if now - m["at"] > every or isinstance(net, (str, Path, bytes, bytearray)):
+    if new := now - m["at"] > every or isinstance(net, (str, Path, bytes, bytearray)):
         if isinstance(net, (str, Path)):
             data = Path(net).read_bytes()
         elif isinstance(net, (bytes, bytearray)):
@@ -106,4 +153,5 @@ def show(net, side, catches=None, left=None, name=None, every=2):
             data = torch.onnx.write(net, 34 if side == "prey" else 328)
         data = np.frombuffer(data, "u1").copy()
         m["version"], m["at"] = m["version"] + 1, time.time()
-    _lab.show(side, json.dumps({k: m[k] for k in ("name", "version", "points", "each", "numbers", "notes", "seconds", "left") if k in m}), data.__array_interface__["data"][0], data.size)
+    _lab.show(side, json.dumps({k: m[k] for k in ("name", "version", "points", "each", "numbers", "notes", "shares", "seconds", "left") if k in m}), data.__array_interface__["data"][0], data.size)
+    return new

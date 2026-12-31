@@ -154,7 +154,8 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
         <div id="t-gym" class="gym">
           <div class="panel plan">
             <div class="row"><h2>What learns?</h2><fieldset class="switch"><legend class="sr">What learns?</legend><label><input type="radio" name="t-side" value="predator" checked />A falcon</label><label><input type="radio" name="t-side" value="prey" />Birds</label></fieldset></div>
-            <div class="row"><h2>How?</h2><fieldset class="switch"><legend class="sr">How does it learn?</legend><label><input type="radio" name="t-way" value="browser" checked />In the browser</label><label><input type="radio" name="t-way" value="code" id="t-own" />My own code</label></fieldset></div>
+            <div class="which"><div><h2>Which one?</h2><button id="t-its-code" class="as-link" type="button" title="Opens the code that trained it" disabled>Its code</button><button id="t-delete" class="as-link" type="button" data-fits={"Delete it\nReally delete it?"} disabled>Delete it</button></div><label><span class="sr">Which one?</span><select id="t-which"></select></label></div>
+            <div class="row"><h2>How?</h2><fieldset class="switch"><legend class="sr">How do you set it up?</legend><label><input type="radio" name="t-way" value="buttons" checked />Buttons</label><label><input type="radio" name="t-way" value="code" id="t-own" />Code</label></fieldset></div>
             <div id="t-easy" class="how">
               <div class="foes-box">
                 <div class="row"><h3>Practises against</h3><button id="t-foes-same" class="as-link" type="button">Same as the leaderboard</button></div>
@@ -162,24 +163,23 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
                 <ul id="t-foes" class="foes-list"></ul>
                 <div class="choice"><button id="t-foes-add" class="add" type="button" aria-expanded="false" aria-controls="t-foes-all"><i aria-hidden="true"></i>Choose opponents</button><div id="t-foes-all" class="choice-list" hidden></div></div>
               </div>
-              <div class="ask"><h3>Shares</h3><fieldset class="switch"><legend class="sr">Shares</legend><label><input type="radio" name="t-hard" value="off" checked />As set</label><label><input type="radio" name="t-hard" value="on" />Adaptive</label></fieldset><p class="note">Adaptive: more games against whoever is hardest for it.</p></div>
+              <div class="ask"><h3>Shares</h3><fieldset class="switch"><legend class="sr">Shares</legend><label><input type="radio" name="t-hard" value="set" checked />As set</label><label><input type="radio" name="t-hard" value="adaptive" />Adaptive</label><label><input type="radio" name="t-hard" value="easy" />Easy first</label></fieldset><p id="t-hard-say" class="note" data-fits={"Everybody gets the share you set above.\nMore games against whoever is hardest for it.\nIt begins with the easiest. The others join one by one."}>Everybody gets the share you set above.</p></div>
               <div class="ask"><h3>Arms race</h3><fieldset class="switch"><legend class="sr">Arms race</legend><label><input type="radio" name="t-both" value="off" checked />Off</label><label><input type="radio" name="t-both" value="on" />On</label></fieldset><p class="note" data-prey="On: your falcon learns too, against these birds." data-predator="On: your birds learn too, against this falcon." data-fits={"On: your birds learn too, against this falcon.\nOn: your falcon learns too, against these birds."}>On: your birds learn too, against this falcon.</p></div>
               <div><h3>Rewards</h3><div id="t-wants" class="rules"></div></div>
-              <div class="long"><h3>For how long?</h3><div id="t-time"></div></div>
               <button id="t-more" class="as-link" type="button" aria-expanded="false" aria-controls="t-more-box">More settings</button>
-              <div id="t-more-box" class="how" hidden><div id="t-deep" class="rules"></div><div class="row"><h3>Worlds</h3><fieldset id="t-worlds" class="switch"><legend class="sr">Which worlds it practises in</legend></fieldset></div></div>
-              <div class="bar"><button id="t-go" class="b main" type="button" data-fits={"Start training\nKeep training\nStop here"}>Start training</button><button id="t-again" class="b" type="button" disabled>Start over</button></div>
-              <div class="as-code"><button id="t-as-code" class="as-link" type="button" data-fits={"Open as code\nReplace my code?"}>Open as code</button><p id="t-as-code-say" class="note" role="status">Everything above as a train.py that you can program further.</p></div>
-              <p class="note">It uses most of your processor while it trains. Keep this page open. The rest of the lab still works meanwhile. To pause the training itself, press Stop here. Keep training goes on from there.</p>
+              <div id="t-more-box" class="how" hidden><div id="t-deep" class="rules"></div><div class="row"><h3>Worlds</h3><fieldset id="t-worlds" class="switch"><legend class="sr">Which worlds it practises in</legend></fieldset></div><div class="long"><h3>Physics</h3><label><span class="sr">Physics</span><select id="t-place"></select></label></div></div>
             </div>
             <div id="t-code" class="how" hidden>
               <div class="row"><h3>What kind?</h3><fieldset class="switch"><legend class="sr">What kind?</legend><label title="A network that learns"><input type="radio" name="c-kind" value="learned" checked />Learned</label><label title="A rule that you write yourself"><input type="radio" name="c-kind" value="heuristic" />Heuristic</label></fieldset></div>
-              <div class="long"><h3>For how long?</h3><div id="c-time"></div></div>
-              <div class="row"><h3>Where does it run?</h3><fieldset class="switch"><legend class="sr">Where does it run?</legend><label title="Your processor"><input type="radio" name="c-on" value="cpu" checked />CPU</label><label><input type="radio" name="c-on" value="gpu" />GPU</label></fieldset></div>
-              <div class="bar"><button class="b main c-run" type="button" data-fits={"Run your code\nStop"}>Run your code</button></div>
-              <p class="note">Your code is below. It runs right here in your browser, on your own computer: nothing to install.</p>
               <div class="link-box"><h3>Training somewhere else?</h3><button id="t-join" class="join" type="button" data-state="off"><i aria-hidden="true"></i><b id="t-join-say" role="status">Connect to my training</b><span id="t-join-do"></span></button><p id="t-link" class="note link-say">With your own PyTorch on this computer. Connect, and you see it learn here.</p></div>
               <div class="finished"><label class="drop small" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><b>Or open a finished .onnx file</b></label><p class="note">No model yet? <button id="example" class="as-link" type="button">Try it with an example</button></p></div>
+            </div>
+            <div class="how run-box">
+              <div class="long"><h3>For how long?</h3><div id="t-time"></div></div>
+              <div class="row"><h3>Where does it run?</h3><fieldset class="switch"><legend class="sr">Where does it run?</legend><label title="Your processor"><input type="radio" name="t-on" value="cpu" checked />CPU</label><label><input type="radio" name="t-on" value="gpu" />GPU</label></fieldset></div>
+              <div class="bar"><button id="t-go" class="b main" type="button" data-fits={"Start training\nKeep training\nRun your code\nStop here"}>Start training</button><button id="t-again" class="b" type="button" data-fits={"Start a new one\nRun it from nothing"} disabled>Start a new one</button></div>
+              <p id="t-note" class="note" data-fits={"The buttons write a train.py and run it. Turn to Code to see it, and to change anything.\nYou changed train.py and model.py by hand. That runs when you turn to Code. Here, the buttons count.\nYour code is below. It runs right here in your browser, on your own computer: nothing to install."}>The buttons write a train.py and run it. Turn to Code to see it, and to change anything.</p>
+              <p class="note">It keeps your computer busy while it trains. Keep this page open. The rest of the lab still works meanwhile. After Stop here, Keep training goes on from there.</p>
             </div>
           </div>
           <div class="panel live">
@@ -191,11 +191,12 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
           <div id="t-head"></div>
           <div class="panel stand">
             <p id="t-say" class="gym-say" role="status"></p>
-            <dl class="gym-facts">
+            <div class="facts-box"><dl class="gym-facts">
               <div><dt>Time left</dt><dd id="t-left">–</dd></div>
-              <div><dt id="t-long" data-fits={"Practised for\nTrained for\nTried for"}>Practised for</dt><dd id="t-flown">–</dd></div>
-              <div><dt id="t-fact" data-fits={"Dives that hit\nA bird lasts\nWeights"}>Dives that hit</dt><dd id="t-hits">–</dd></div>
-            </dl>
+              <div><dt id="t-long" data-fits={"Trained for\nTried for"}>Trained for</dt><dd id="t-flown">–</dd></div>
+              <div><dt>Has flown</dt><dd id="t-sky">–</dd></div>
+              <div><dt id="t-fact" data-fits={"Dives that hit\nA bird lasts"}>Dives that hit</dt><dd id="t-hits">–</dd></div>
+            </dl></div>
             <section><div class="head"><h3>Birds caught a minute, in practice</h3><b class="big" id="t-rate" data-fits="188">–</b></div><canvas id="t-curve" class="gym-curve"></canvas></section>
             <section><h3>Where it would stand on the leaderboard</h3><ol id="t-ladder" class="ladder"></ol></section>
             <section><h3>In the matches of the leaderboard</h3><ul id="t-each" class="ladder each"></ul></section>
@@ -205,7 +206,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
               <div id="t-send-easy" class="how">
                 <div class="names"><label class="field"><span>Its name</span><input id="t-name" type="text" maxlength="30" autocomplete="off" spellcheck="false" /></label><label class="field"><span>Your name</span><input id="t-author" type="text" maxlength="40" autocomplete="name" /></label><label class="field"><span>Your name on GitHub</span><input id="t-github" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" /></label></div>
                 <div class="bar"><button id="t-save" class="b" type="button" disabled>Download its folder</button><a href={`${repo}#send-in-a-model`}>How to send it in</a></div>
-                <p class="note">The folder has everything the leaderboard asks for: the model, how it was trained, and its card.</p>
+                <p class="note">The folder has everything the leaderboard asks for: the model, the code that trained it, how it works, and its card.</p>
               </div>
               <div id="t-send-code" class="how" hidden>
                 <p>Write how it works in <b>method.md</b> and fill in <b>card.json</b>. The folder has those, your code and your model.</p>
@@ -218,9 +219,9 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
           <div class="ide-top">
             <div id="c-files" role="tablist" aria-label="Files">{["model.py", "train.py", "method.md", "card.json"].map((f) => <button type="button" role="tab" data-file={f} aria-selected={f === "train.py" ? "true" : "false"}>{f}</button>)}</div>
             <div class="choice more"><button id="c-more" class="add" type="button" aria-expanded="false" aria-controls="c-menu"><i aria-hidden="true"></i>Add</button><div id="c-menu" class="choice-list" hidden></div></div>
-            <button id="c-reset" class="as-link" type="button" data-fits={"Back to the template\nReally delete it?"}>Back to the template</button>
+            <button id="c-reset" class="as-link" type="button" data-fits={"Back to the template\nBack to the buttons\nReally delete it?"}>Back to the buttons</button>
             <label><span>Folder</span><input id="c-name" type="text" maxlength="30" value="my-falcon" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
-            <button class="b main c-run" type="button" title="Ctrl + Enter" data-fits={"Run\nStop"}>Run</button>
+            <button id="c-run" class="b main" type="button" title="Ctrl + Enter" data-fits={"Run\nStop"}>Run</button>
           </div>
           <div id="c-desk" class="ide-desk"></div>
           <div class="ide-side">
@@ -235,7 +236,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
             <h2>For your own code</h2>
             <div class="how-intro">
             <p><b>model.py</b> is your network, with up to 1,000,000 weights. <b>train.py</b> is your method: it comes with a plain PPO, and you can put anything in its place. For a heuristic, <b>model.py</b> is the rule that you write, and nothing is trained.</p>
-            <p>Here they run in your browser, with a small version of PyTorch: layers, attention, gradients, optimizers and distributions, on your processor or your graphics card. The same files run on your own computer with the real one: <b>python train.py</b> in their folder.</p>
+            <p>Here they run in your browser, with a small version of PyTorch: layers, attention, gradients, optimizers and distributions, on your processor or your graphics card. The same files run on your own computer with the real one: <b>python train.py</b> in their folder, and <b>python train.py --resume</b> to go on.</p>
             </div>
             <div class="how-parts">
             <div><h3>The recipe: what it practises, and when</h3>
@@ -250,7 +251,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
         world="Fog" if t < 0.3 else "Official",
         reward=dict(catch=1, near=0.1 * (1 - t)),
     )`} />
-            <p>It is asked again before every round. <b>t</b> goes from 0 to 1, and <b>rates</b> tells how it does against each opponent. <b>"rival"</b> is a network for the other side that learns at the same time.</p>
+            <p>It is asked again before every round. <b>t</b> goes from 0 to 1, and <b>rates</b> tells how it does against each opponent. <b>"rival"</b> is a network for the other side that learns at the same time. <b>rival=dict(...)</b> is a recipe for that one.</p>
             </div>
             <div><h3>A world of your own</h3>
             <CodeBox title="world.py" lang="python" code={`class World(Flock):
@@ -265,10 +266,12 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
             <CodeBox title="train.py" lang="python" predator={`live.show(net, "predator", {"Boids": 120, "solitary": 38})
 live.log(loss=0.31)          # any number gets a chart
 live.note("Now with fog")    # marks this moment
-live.sky(sky)                # films the practice`} prey={`live.show(net, "prey", {"Ambusher": 88, "champion": 52})
+live.sky(sky)                # films the practice
+live.average(net.parameters())  # uses more cores`} prey={`live.show(net, "prey", {"Ambusher": 88, "champion": 52})
 live.log(loss=0.31)          # any number gets a chart
 live.note("Now with fog")    # marks this moment
-live.sky(sky)                # films the practice`} />
+live.sky(sky)                # films the practice
+live.average(net.parameters())  # uses more cores`} />
             <p>The first line sends the model and a line for each opponent. All of them also work on your own computer, with <b>Connect to my training</b>.</p>
             </div>
             <div><h3>Or a method of your own, from nothing</h3>

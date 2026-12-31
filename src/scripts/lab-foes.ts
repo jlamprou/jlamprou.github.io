@@ -9,9 +9,10 @@ export type Foe = { id: string; share: number } // the shares of all of them are
 export type Host = {
   side(): Side
   busy(): "" | "training" | "scoring"
+  fixed(): boolean // the mix cannot change any more while it trains
   list(side: Side): Known[] // everybody on that side, without yours
   panel(side: Side): string[] // whom the leaderboard uses against this side
-  mine(side: Side): { name: string; older: number; code?: boolean } | undefined // your own model on that side
+  mine(side: Side): { name: string; older: number; code?: boolean } | undefined // your own model on that side. code: one that cannot go on learning in an arms race
   drawn(side: Side): string[] // whoever has a line in the chart keeps its colour
   changed(): void // somebody came or left
   mixed(): void // only the shares are different
@@ -19,11 +20,14 @@ export type Host = {
 export type Foes = ReturnType<typeof startFoes>
 export const OWN = "_own", OLD = "_old", OTHER = { prey: "predator", predator: "prey" } as const
 const MOST = 8, LEAST = 0.05, KEY = "flock-foes"
-type Kept = { lists: Partial<Record<`${"one" | "both"}-${Side}`, Foe[]>>; both: boolean; hard: boolean }
+type Kept = { lists: Partial<Record<`${"one" | "both"}-${Side}`, Foe[]>>; both: boolean; how: How }
+// As set, more against the hardest, or one after the other
+export type How = "set" | "adaptive" | "easy"
+const SAYS: Record<How, string> = { set: "Everybody gets the share you set above.", adaptive: "More games against whoever is hardest for it.", easy: "It begins with the easiest. The others join one by one." }
 
 export function startFoes(host: Host) {
-  let kept: Kept = { lists: {}, both: false, hard: false }, live: Partial<Record<Side, Record<string, number>>> = {}
-  try { const k = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (k?.lists) kept = { lists: k.lists, both: !!k.both, hard: !!k.hard } } catch { /* from an older version of this page */ }
+  let kept: Kept = { lists: {}, both: false, how: "set" }, live: Partial<Record<Side, Record<string, number>>> = {}
+  try { const k = JSON.parse(localStorage.getItem(KEY) ?? "null"); if (k?.lists) kept = { lists: k.lists, both: !!k.both, how: k.how in SAYS ? k.how : k.hard ? "adaptive" : "set" } } catch { /* from an older version of this page */ }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(kept)) } catch { /* then it lasts until the page is closed */ } }
   const box = $("t-foes"), same = $<HTMLButtonElement>("t-foes-same"), more = $<HTMLButtonElement>("t-foes-add"), all = $("t-foes-all"), mix = $("t-mix"), races = [...document.querySelectorAll<HTMLInputElement>("[name=t-both]")], shares_ = [...document.querySelectorAll<HTMLInputElement>("[name=t-hard]")]
   const key = (s: Side) => `${kept.both ? "both" : "one"}-${s}` as const
@@ -57,7 +61,7 @@ export function startFoes(host: Host) {
   let rows: Row[] = []
   const percent = (shares: number[]) => { const p = shares.map((v) => Math.floor(v * 100 + 1e-6)), left = 100 - p.reduce((a, v) => a + v, 0); shares.map((v, k) => [v * 100 - p[k], k]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(([, k]) => p[k]++); return p }
   function numbers() {
-    const s = host.side(), now = of(s), got = now.map((f) => live[s]?.[f.id] ?? f.share), shown = percent(got)
+    const s = host.side(), now = of(s), is = live[s], got = now.map((f) => (is ? is[f.id] ?? 0 : f.share)), shown = percent(got)
     let at = 0
     rows.forEach((r, k) => {
       if (!now[k]) return
@@ -118,7 +122,7 @@ export function startFoes(host: Host) {
     later = false
     const s = host.side(), now = of(s), busy = host.busy(), pieces: HTMLElement[] = [], items: HTMLElement[] = [], held = document.activeElement?.classList.contains("cut") ? rows.findIndex((r) => r.cut === document.activeElement) : -1
     rows = now.map((f, k) => {
-      const n = name(s, f.id), colour = `var(--s${slot(s, f.id) + 1})`, piece = el("i"), li = el("li"), title = el("b", n), out = el("output"), off = el("button") as HTMLButtonElement, cut = k < now.length - 1 && busy !== "scoring" && !(busy && kept.hard) ? cutter(k + 1) : undefined
+      const n = name(s, f.id), colour = `var(--s${slot(s, f.id) + 1})`, piece = el("i"), li = el("li"), title = el("b", n), out = el("output"), off = el("button") as HTMLButtonElement, cut = k < now.length - 1 && busy !== "scoring" && !(busy && (kept.how !== "set" || host.fixed())) ? cutter(k + 1) : undefined
       for (const e of [piece, li]) e.style.setProperty("--c", colour)
       piece.title = title.title = [n, about(s, f.id)].filter(Boolean).join(": ")
       off.type = "button"; off.className = "off-one"; off.setAttribute("aria-label", `Leave out ${n}`); off.title = `Leave out ${n}`
@@ -130,7 +134,7 @@ export function startFoes(host: Host) {
     })
     mix.replaceChildren(...pieces, ...rows.flatMap((r) => r.cut ?? [])); box.replaceChildren(...items)
     if (held >= 0) rows[held]?.cut?.focus({ preventScroll: true })
-    races.forEach((r) => { r.checked = (r.value === "on") === kept.both; r.disabled = !!busy }); shares_.forEach((r) => { r.checked = (r.value === "on") === kept.hard; r.disabled = !!busy }); more.disabled = !!busy
+    races.forEach((r) => { r.checked = (r.value === "on") === kept.both; r.disabled = !!busy }); shares_.forEach((r) => { r.checked = r.value === kept.how; r.disabled = !!busy }); says("t-hard-say", SAYS[kept.how]); more.disabled = !!busy
     numbers(); head()
     if (busy) open(false); else if (!all.hidden) fill()
   }
@@ -173,10 +177,10 @@ export function startFoes(host: Host) {
 
   same.addEventListener("click", () => { delete kept.lists[key(host.side())]; live = {}; save(); show(); host.changed() })
   races.forEach((r) => r.addEventListener("change", () => { kept.both = r.value === "on"; live = {}; save(); show(); host.changed() }))
-  shares_.forEach((r) => r.addEventListener("change", () => { kept.hard = r.value === "on"; live = {}; save(); show() }))
+  shares_.forEach((r) => r.addEventListener("change", () => { kept.how = r.value as How; live = {}; save(); show() }))
   return {
     show, of, name, slot,
-    both: () => kept.both, hard: () => kept.hard,
+    both: () => kept.both, how: () => kept.how,
     // What each one really gets right now, when the shares follow how it is doing
     now(s?: Side, shares?: Record<string, number>) { if (s) live[s] = shares; else live = {}; if (!s || s === host.side()) numbers() },
   }

@@ -1,5 +1,30 @@
-// Writes a trained network as an ONNX file, and a folder of files as a zip
-import { SAYS, SEES, WIDE, type Plan } from "./trainer"
+// Writes a network as an ONNX file or as last.pt, and a folder of files as a zip
+import { PREDATOR_OBS, PREY_OBS } from "./engine"
+import type { Side } from "./play"
+
+// What the buttons say about one side
+export type Plan = {
+  side: Side
+  hidden: [number, number] // neurons in the two layers
+  reward: { catch: number; near: number; miss: number; edge: number; friends: number }
+  ahead: number // how much the next moment counts, compared with this one
+  pace: number // how big a step it learns
+  loose: number // how much it tries at first, as a logarithm
+  worlds?: string[] // which worlds it practises in. Without any, the official one
+}
+const SEES = { prey: PREY_OBS, predator: PREDATOR_OBS }, SAYS = { prey: 2, predator: 3 }
+// All numbers of a network in one row: the one that acts, the one that guesses how good a moment is, and how freely it tries things.
+// Older versions of this page kept them like this, with what it sees filled up to a multiple of four
+const wide = (p: Plan) => Math.ceil(SEES[p.side] / 4) * 4, layers = (p: Plan, out: number) => [wide(p), ...p.hidden, out]
+const count = (l: number[]) => l.slice(1).reduce((s, h, k) => s + (l[k] + 1) * h, 0)
+export const sizes = (p: Plan) => { const acts = count(layers(p, SAYS[p.side])), all = acts + count(layers(p, 1)) + 2; return { acts, all } }
+// One that knows nothing yet
+export function fresh(p: Plan) {
+  const w = new Float32Array(sizes(p).acts), l = layers(p, SAYS[p.side])
+  let at = 0
+  for (let k = 1; k < l.length; k++) { const n = l[k - 1] * l[k], far = (k === 3 ? 0.01 : 1) / Math.sqrt(l[k - 1]); for (let i = 0; i < n; i++) w[at + i] = (Math.random() * 2 - 1) * far; at += n + l[k] }
+  return w
+}
 
 const utf8 = new TextEncoder(), join = (all: Uint8Array[]) => { const out = new Uint8Array(all.reduce((s, a) => s + a.length, 0)); let at = 0; for (const a of all) { out.set(a, at); at += a.length } return out }
 const varint = (n: number): number[] => (n < 128 ? [n] : [(n & 127) | 128, ...varint(n >>> 7)])
@@ -13,7 +38,7 @@ export function onnx(p: Plan, w: Float32Array): Uint8Array<ArrayBuffer> {
   const tensor = (name: string, shape: number[], from: number) => weights.push(put(5, ...shape.map((s) => num(1, s)), num(2, 1), put(8, name), put(9, new Uint8Array(w.slice(from, from + shape.reduce((a, b) => a * b)).buffer))))
   let at = 0, last = "obs"
   sizes.slice(1).forEach((h, k) => {
-    const n = sizes[k], stored = k ? n : WIDE[p.side], end = k === 2 ? (p.side === "prey" ? "raw" : "action") : `sum${k}`
+    const n = sizes[k], stored = k ? n : wide(p), end = k === 2 ? (p.side === "prey" ? "raw" : "action") : `sum${k}`
     tensor(`w${k}`, [n, h], at); tensor(`b${k}`, [h], at + stored * h); at += (stored + 1) * h
     node("Gemm", [last, `w${k}`, `b${k}`], end); last = end
     if (k < 2) node("Tanh", [last], (last = `layer${k}`))
@@ -39,4 +64,23 @@ export function zip(files: [string, Uint8Array | string][]): Blob {
   }
   const list = join(index)
   return new Blob([...at, list, little([0x06054b50, 4], [0, 4], [files.length, 2], [files.length, 2], [list.length, 4], [from, 4], [0, 2])] as BlobPart[], { type: "application/zip" })
+}
+
+// The same numbers as a last.pt that training goes on from. It is a zip of numpy arrays, which torch.load() in the browser also reads
+export async function checkpoint(p: Plan, w: Float32Array): Promise<ArrayBuffer> {
+  const files: [string, Uint8Array][] = [], add = (name: string, shape: number[], v: Float32Array) => {
+    const about = `{'descr': '<f4', 'fortran_order': False, 'shape': (${shape.join(", ")},), }`, room = 64 - ((about.length + 11) % 64), head = `${about}${" ".repeat(room)}\n`
+    files.push([`${name}.npy`, join([Uint8Array.from([0x93, 0x4e, 0x55, 0x4d, 0x50, 0x59, 1, 0, head.length & 255, head.length >> 8]), utf8.encode(head), new Uint8Array(v.slice().buffer)])])
+  }
+  let at = 0
+  for (const [who, out] of [["actor", SAYS[p.side]], ["critic", 1]] as const) {
+    const l = [SEES[p.side], ...p.hidden, out]
+    l.slice(1).forEach((h, k) => {
+      const n = l[k], stored = k ? n : wide(p), turned = new Float32Array(h * n) // PyTorch keeps them the other way round
+      for (let i = 0; i < n; i++) for (let j = 0; j < h; j++) turned[j * n + i] = w[at + i * h + j]
+      add(`${who}/layers.${k * 2}.weight`, [h, n], turned); add(`${who}/layers.${k * 2}.bias`, [h], w.slice(at + stored * h, at + (stored + 1) * h)); at += (stored + 1) * h
+    })
+  }
+  add("spread", [2], w.slice(at, at + 2))
+  return zip(files).arrayBuffer()
 }

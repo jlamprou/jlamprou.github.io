@@ -1,36 +1,37 @@
 import type { Side } from "../bench/play"
-import { awake, slept } from "./awake"
-import { zip } from "../bench/save"
 import { $, C, el, lines, says } from "./lab-draw"
-import { put, take } from "./lab-store"
-import { timer, words } from "./lab-time"
-import type { Job, News } from "./py-worker"
+import { RECIPE } from "./lab-program"
+import { words } from "./lab-time"
 
-// The editor: model.py, train.py and the rest of the folder. They run right here, in py-worker.ts, so there is nothing
-// to install. What is written is kept in this browser
-export type Live = { name: string; version: number; points: [number, number][]; each?: Record<string, [number, number][]>; numbers?: Record<string, [number, number][]>; notes?: [number, string][]; seconds: number; left: number | null }
+// The editor: model.py, train.py and the rest of the folder. What the buttons say is where every file begins, and what is
+// changed by hand is kept in this browser. lab-train.ts runs it
 export type Host = {
   side(): Side
-  known(): string[] // everybody on the leaderboard, as "prey/solitary"
-  panel(side: Side): string[] // whom the leaderboard uses against this side
-  began(side: Side): void
-  meets(side: Side, id: string, file?: Uint8Array<ArrayBuffer>): void // their code loaded an opponent
-  shows(side: Side, how: Live, file?: Uint8Array<ArrayBuffer>): void // from live.show() in their code
-  looks(side: Side): void // a script that trains nobody, such as world.py
-  films(about: string, file: Uint8Array<ArrayBuffer>): void
-  over(side: Side, file?: Uint8Array<ArrayBuffer>): boolean // is there a model now?
+  buttons(side: Side): Record<string, string> // train.py, model.py and maybe world.py, as the buttons have them now
+  go(): void
+  edited(): void // the first change by hand, or the last one is gone
 }
-export type Editor = { show(): void; rule(): boolean; running(): Side | undefined; trains(): boolean; numbers(all: Record<string, [number, number][]>): void; open(side: Side, files: Record<string, string>, seconds: number, at: string): Promise<void>; written(side: Side): boolean; template(side: Side): Promise<Record<string, string>>; world(numbers: Record<string, number>): Promise<void>; folder(side: Side, model: ArrayBuffer): void }
-const FILES = ["model.py", "train.py", "method.md", "card.json"] as const, DRAFT = "flock-code", HOW = "flock-code-how", FROM = "https://raw.githubusercontent.com/jlamprou/flock-benchmark/main/"
-type Desk = Side | `${Side}-heuristic` // the same names as the folders with the templates
+export type Editor = ReturnType<typeof startCode>
+const FILES = ["model.py", "train.py", "method.md", "card.json"] as const, DRAFT = "flock-code"
+export type Desk = Side | `${Side}-heuristic` // the same names as the folders with the templates
 type File = string // one of these four, or a file of their own
 // Something to begin with. What each one is stands in the first line of its file
 const RECIPES = ["leaderboard", "harder", "hardest", "arms-race", "worlds", "fading"], PLACES = ["physics", "wind", "trees", "night", "round", "ring", "tired"]
-const NAMES: Record<string, string> = { leaderboard: "The leaderboard's opponents", harder: "Easy first, then harder", hardest: "More against the hardest", "arms-race": "Arms race", worlds: "Changing worlds", fading: "Help that fades", physics: "The official physics", wind: "Wind", trees: "Trees", night: "Day and night", round: "A sky without edges", ring: "A sky that shrinks", tired: "Birds that get tired" }
-const RECIPE = /^def recipe\([^]*?(?=^[^\s])/m
-type Draft = { name: string; files: Partial<Record<File, string>> } // only what is different from the template
+export const NAMES: Record<string, string> = { leaderboard: "The leaderboard's opponents", harder: "Easy first, then harder", hardest: "More against the hardest", "arms-race": "Arms race", worlds: "Changing worlds", fading: "Help that fades", physics: "The official physics", wind: "Wind", trees: "Trees", night: "Day and night", round: "A sky without edges", ring: "A sky that shrinks", tired: "Birds that get tired" }
+type Draft = { name: string; files: Partial<Record<File, string>> } // only what is different from the buttons, or from the template
 type Pane = { box: HTMLElement; area: HTMLTextAreaElement; fresh: (text: string) => void; type: (text: string, from?: number, to?: number) => void; mark: (line: number) => void; top: (what: string) => void }
 type Snap = [text: string, from: number, to: number] // and what was selected
+
+// ---- The template, and what there is to add to it
+const texts = new Map<string, Promise<string>>()
+export function template(at: string) {
+  const had = texts.get(at)
+  if (had) return had
+  const got = fetch(`/bench/template/${at}`).then(async (r) => { if (!r.ok) throw new Error("no"); return (await r.text()).replace(/\r\n/g, "\n") })
+  texts.set(at, got); got.catch(() => texts.delete(at))
+  return got
+}
+export const about = (t: string) => (/"""([^]*?)"""/.exec(t)?.[1] ?? "").trim().split("\n\n")[0].replace(/\s+/g, " ")
 
 // ---- Colours. Enough for these four kinds of files, in one pass
 const WORDS = "and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield"
@@ -49,39 +50,23 @@ function colour(file: File, text: string) {
   return out
 }
 
-export function startCode(host: Host): Editor {
+export function startCode(host: Host) {
   const drafts: Record<Desk, Draft> = { predator: { name: "my-falcon", files: {} }, prey: { name: "my-birds", files: {} }, "predator-heuristic": { name: "my-falcon-rule", files: {} }, "prey-heuristic": { name: "my-birds-rule", files: {} } }
-  const DESKS = Object.keys(drafts) as Desk[], base = Object.fromEntries(DESKS.map((d) => [d, {}])) as Record<Desk, Partial<Record<File, string>>>, sent: Partial<Record<Side, { desk: Desk; files: Record<File, string> }>> = {}
-  const strip = $("c-files"), desk = $("c-desk"), name = $<HTMLInputElement>("c-name"), runs = [...document.querySelectorAll<HTMLButtonElement>(".c-run")], out = $("c-out"), panes = new Map<string, Pane>()
-  const time = timer($("c-time"), "For how long?", 180, () => how()), ons = [...document.querySelectorAll<HTMLInputElement>("[name=c-on]")], kinds = [...document.querySelectorAll<HTMLInputElement>("[name=c-kind]")]
+  const DESKS = Object.keys(drafts) as Desk[], base = Object.fromEntries(DESKS.map((d) => [d, {}])) as Record<Desk, Partial<Record<File, string>>>
+  const strip = $("c-files"), desk = $("c-desk"), name = $<HTMLInputElement>("c-name"), out = $("c-out"), panes = new Map<string, Pane>()
+  const kinds = [...document.querySelectorAll<HTMLInputElement>("[name=c-kind]")]
   const rule = () => kinds.some((r) => r.checked && r.value === "heuristic"), at = (): Desk => (rule() ? `${host.side()}-heuristic` : host.side())
-  const kept = (s: Desk) => [...FILES, ...Object.keys(drafts[s].files).filter((f) => !(FILES as readonly string[]).includes(f)).sort()], own = (f: File) => !(FILES as readonly string[]).includes(f)
-  let script = "train.py", file: File = "train.py", worker: Worker | undefined, who: Side | undefined
+  const kept = (s: Desk) => [...FILES, ...[...new Set([...Object.keys(drafts[s].files), ...Object.keys(base[s])])].filter((f) => !(FILES as readonly string[]).includes(f)).sort()], own = (s: Desk, f: File) => base[s][f] === undefined
+  let file: File = "train.py", running: Side | undefined
   const told: Record<Side, [string, boolean]> = { prey: ["Ready", false], predator: ["Ready", false] }, their = { prey: "birds", predator: "falcon" }
-  const text = (s: Desk, f: File) => drafts[s].files[f] ?? base[s][f] ?? "", tell = (t: string, bad = false, s = who ?? host.side()) => { told[s] = [t, bad]; status() }
-  const status = () => { const s = host.side(), [t, bad] = who && who !== s ? [`Your ${their[who]} ${who === "prey" ? "are" : "is"} training now. Your ${their[s]} can start after that`, false] : told[s]; says("c-say", t); $("c-say").classList.toggle("bad", bad) }
-
-  for (const s of ["prey", "predator"] as Side[]) take<(typeof sent)[Side]>(`sent-${s}`).then((was) => { if (was?.files) sent[s] ??= was })
+  const text = (s: Desk, f: File) => drafts[s].files[f] ?? base[s][f] ?? "", tell = (t: string, bad = false, s = running ?? host.side()) => { told[s] = [t, bad]; status() }
+  const status = () => { const s = host.side(), [t, bad] = running && running !== s ? [`Your ${their[running]} ${running === "prey" ? "are" : "is"} training now. Your ${their[s]} can start after that`, false] : told[s]; says("c-say", t); $("c-say").classList.toggle("bad", bad) }
 
   // ---- Kept in this browser
   try { const old = JSON.parse(localStorage.getItem(DRAFT) ?? "{}"); for (const s of DESKS) if (old[s]?.files) drafts[s] = { ...drafts[s], ...old[s] } } catch { /* from an older version of this page */ }
   let later = 0
   const store = () => { clearTimeout(later); later = window.setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(drafts)) } catch { /* no room, or not allowed */ } }, 400) }
 
-  // ---- Where it runs. The graphics card needs a browser that lets Python wait for it
-  const pick = (all: HTMLInputElement[], v: string) => all.forEach((r) => (r.checked = r.value === v)), picked = (all: HTMLInputElement[]) => all.find((r) => r.checked)!.value
-  const how = () => { try { localStorage.setItem(HOW, JSON.stringify([String(time.get()), picked(ons), picked(kinds)])) } catch { /* not allowed to remember */ } }
-  const card = ("gpu" in navigator && "Suspending" in WebAssembly ? navigator.gpu.requestAdapter({ powerPreference: "high-performance" }).then((a) => !!a && !a.info.isFallbackAdapter, () => false) : Promise.resolve(false)).then((able) => {
-    let was: string[] = []
-    try { was = JSON.parse(localStorage.getItem(HOW) ?? "[]") } catch { /* from an older version of this page */ }
-    const long = Number(was[0]); if (long >= 10) time.set(long)
-    if (was[2] === "heuristic") { pick(kinds, was[2]); show() }
-    const gpu = ons.find((r) => r.value === "gpu")!
-    gpu.disabled = !able
-    gpu.closest("label")!.title = able ? "Your graphics card. torch.cuda.is_available() says yes" : "Python found no graphics card it can use in this browser. Chrome and Edge usually have one"
-    pick(ons, able && was[1] !== "cpu" ? "gpu" : "cpu")
-  })
-  ;[...ons, ...kinds].forEach((r) => r.addEventListener("change", how))
   kinds.forEach((r) => r.addEventListener("change", () => { file = r.value === "heuristic" ? "model.py" : "train.py"; show() }))
 
   // ---- One editor for every file, so that each keeps its own history of changes
@@ -96,7 +81,7 @@ export function startCode(host: Host): Editor {
     // Its own history. The one of the browser loses a line when several are replaced at once
     let past: Snap[] = [], ahead: Snap[] = [], now: Snap = [area.value, 0, 0], last = "", at = 0
     const high = () => parseFloat(getComputedStyle(pre).lineHeight), selected = () => [area.selectionStart, area.selectionEnd] as const
-    const after = () => { now = [area.value, ...selected()]; glow.hidden = true; if (area.value === base[s][f]) delete drafts[s].files[f]; else drafts[s].files[f] = area.value; paint(); dots(); store() }
+    const after = () => { const had = drafts[s].files[f] !== undefined; now = [area.value, ...selected()]; glow.hidden = true; if (area.value === base[s][f]) delete drafts[s].files[f]; else drafts[s].files[f] = area.value; paint(); dots(); store(); if (had !== (drafts[s].files[f] !== undefined)) host.edited() }
     const changed = (how = "") => { if (!how || how !== last || performance.now() - at > 700) past = [...past.slice(-199), now]; ahead = []; last = how; at = performance.now(); after() } // letters typed in one go are one step
     const follow = () => { const h = high(), y = (area.value.slice(0, area.selectionEnd).split("\n").length - 1) * h; if (y < box.scrollTop) box.scrollTop = y; else if (y + 3 * h > box.scrollTop + box.clientHeight) box.scrollTop = y + 3 * h - box.clientHeight }
     const step = (from: Snap[], to: Snap[]) => { const s = from.pop(); if (!s) return; to.push([now[0], ...selected()]); area.value = s[0]; area.setSelectionRange(s[1], s[2]); last = ""; after(); follow() }
@@ -107,7 +92,7 @@ export function startCode(host: Host): Editor {
     area.addEventListener("keydown", (e) => {
       const { selectionStart: a, selectionEnd: b, value: v } = area, from = v.lastIndexOf("\n", a - 1) + 1, before = v.slice(from, a), cmd = e.ctrlKey || e.metaKey
       if (e.key === "Escape") { free = true; return }
-      if (cmd && e.key === "Enter") { e.preventDefault(); go(); return }
+      if (cmd && e.key === "Enter") { e.preventDefault(); host.go(); return }
       if (cmd && e.key.toLowerCase() === "s") { e.preventDefault(); tell("Kept in this browser, as you type"); return }
       if (cmd && !e.altKey && /^[zy]$/i.test(e.key)) { e.preventDefault(); if (e.key.toLowerCase() === "y" || e.shiftKey) step(ahead, past); else step(past, ahead); return }
       now = [now[0], a, b]
@@ -126,7 +111,7 @@ export function startCode(host: Host): Editor {
     panes.set(id, made)
     return made
   }
-  const dots = () => { const s = at(); strip.querySelectorAll<HTMLElement>("[data-file]").forEach((t) => t.classList.toggle("changed", drafts[s].files[t.dataset.file!] !== undefined)) }
+  const dots = () => { const s = at(); back(); strip.querySelectorAll<HTMLElement>("[data-file]").forEach((t) => t.classList.toggle("changed", drafts[s].files[t.dataset.file!] !== undefined)) }
   let drawn = ""
   function tabs() {
     const s = at(), all = kept(s), is = JSON.stringify([s, all])
@@ -135,34 +120,41 @@ export function startCode(host: Host): Editor {
   }
   // Writes a whole file, in a way that Ctrl+Z takes back
   async function fill(s: Desk, f: File, t: string) {
-    const had = drafts[s].files[f] !== undefined || !own(f)
+    const had = drafts[s].files[f] !== undefined || !own(s, f)
     drafts[s].files[f] ??= base[s][f] ?? t
     const p = pane(s, f)
     if (had && p.area.value !== t) p.type(t, 0, p.area.value.length)
     p.area.setSelectionRange(0, 0); p.box.scrollTop = 0; store()
   }
+  // Where the files begin. The buttons may have changed: whatever nobody touched by hand follows them
+  async function begins(s: Desk) {
+    const got: Partial<Record<File, string>> = Object.fromEntries(await Promise.all(FILES.map(async (f) => [f, await template(`${s}/${f}`)])))
+    if (s === "prey" || s === "predator") Object.assign(got, host.buttons(s))
+    const was = base[s]
+    base[s] = got
+    for (const f of new Set([...Object.keys(was), ...Object.keys(got)])) {
+      if (drafts[s].files[f] !== undefined) { if (drafts[s].files[f] === got[f]) delete drafts[s].files[f]; continue }
+      const p = panes.get(`${s}/${f}`)
+      if (p && got[f] === undefined) { p.box.remove(); panes.delete(`${s}/${f}`) } else if (p && p.area.value !== got[f]) p.fresh(got[f]!)
+    }
+  }
   async function show() {
     const s = at()
-    if (base[s]["model.py"] === undefined) {
-      const got = await Promise.all(FILES.map(async (f) => { const r = await fetch(`/bench/template/${s}/${f}`); if (!r.ok) throw new Error("no"); return (await r.text()).replace(/\r\n/g, "\n") })).catch(() => undefined)
-      if (!got) { tell("The template could not be loaded. Is there a connection?", true); return }
-      FILES.forEach((f, k) => (base[s][f] = got[k]))
-      for (const f of FILES) { const p = panes.get(`${s}/${f}`); if (p && drafts[s].files[f] === undefined) p.fresh(got[FILES.indexOf(f)]) }
-    }
+    try { await begins(s) } catch { if (base[s]["model.py"] === undefined) { tell("The template could not be loaded. Is there a connection?", true); return } }
     if (s !== at()) return
     if (!kept(s).includes(file)) file = rule() ? "model.py" : "train.py"
     const now = pane(s, file)
     panes.forEach((p) => (p.box.hidden = p !== now))
     tabs()
-    says("c-reset", own(file) ? "Delete this file" : "Back to the template"); sure = false
+    back(); sure = false
     if (document.activeElement !== name) name.value = drafts[s].name
-    dots(); buttons(); status()
+    dots(); status()
   }
+  const back = () => { const s = at(); says("c-reset", own(s, file) ? "Delete this file" : base[s][file] !== undefined && host.buttons(host.side())[file] !== undefined && !rule() ? "Back to the buttons" : "Back to the template"); $<HTMLButtonElement>("c-reset").disabled = !own(s, file) && drafts[s].files[file] === undefined }
   strip.addEventListener("click", (e) => { const f = (e.target as HTMLElement).closest<HTMLElement>("[data-file]")?.dataset.file; if (f) { file = f; show() } })
   strip.addEventListener("keydown", (e) => { const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key], all = [...strip.querySelectorAll<HTMLElement>("[data-file]")]; if (by) { const n = all[(all.findIndex((t) => t.dataset.file === file) + by + all.length) % all.length]; n.focus(); n.click() } })
   // ---- More to put into the folder: something to begin with, or a file of their own
-  const more = $<HTMLButtonElement>("c-more"), menu = $("c-menu"), texts = new Map<string, string>(), about = (t: string) => (/"""([^]*?)"""/.exec(t)?.[1] ?? "").trim().split("\n\n")[0].replace(/\s+/g, " ")
-  const get = async (kind: "recipes" | "worlds", id: string) => { const at = `${kind}/${id}`; if (!texts.has(at)) { const r = await fetch(`/bench/template/${at}.py`); if (!r.ok) throw new Error("no"); texts.set(at, (await r.text()).replace(/\r\n/g, "\n")) } return texts.get(at)! }
+  const more = $<HTMLButtonElement>("c-more"), menu = $("c-menu"), get = (kind: "recipes" | "worlds", id: string) => template(`${kind}/${id}.py`)
   const open = (on: boolean) => { if (on === !menu.hidden) return; menu.hidden = !on; more.setAttribute("aria-expanded", String(on)); if (on) offer() }
   async function offer() {
     const group = (name: string, note: string, kind: "recipes" | "worlds", ids: string[]) => {
@@ -202,12 +194,13 @@ export function startCode(host: Host): Editor {
   let sure = false
   $("c-reset").addEventListener("click", () => {
     const s = at(), p = pane(s, file)
-    if (own(file)) {
-      if (!sure) { sure = true; says("c-reset", "Really delete it?"); setTimeout(() => { if (sure) { sure = false; if (own(file)) says("c-reset", "Delete this file") } }, 4000); return }
+    if (own(s, file)) {
+      if (!sure) { sure = true; says("c-reset", "Really delete it?"); setTimeout(() => { if (sure) { sure = false; back() } }, 4000); return }
       const gone = file; delete drafts[s].files[gone]; p.box.remove(); panes.delete(`${s}/${gone}`); store(); file = rule() ? "model.py" : "train.py"; show(); tell(`${gone} is deleted${gone === "world.py" ? ". The practice is in the official world again" : ""}`)
       return
     }
-    if (p.area.value === base[s][file]) { tell(`${file} is the template's already`); return } p.type(base[s][file]!, 0, p.area.value.length); p.area.focus(); p.area.setSelectionRange(0, 0); p.box.scrollTop = 0; tell(`${file} is the template's again. Ctrl+Z brings yours back`)
+    const whose = $("c-reset").textContent!.includes("buttons") ? "what the buttons say" : "the template's"
+    p.type(base[s][file]!, 0, p.area.value.length); p.area.focus(); p.area.setSelectionRange(0, 0); p.box.scrollTop = 0; tell(`${file} is ${whose} again. Ctrl+Z brings yours back`)
   })
 
   // ---- What the code writes, and the numbers it logs, each with a small chart of its own
@@ -231,9 +224,7 @@ export function startCode(host: Host): Editor {
   }
   const empty = nums.firstElementChild!, clean = () => { charts.clear(); nums.replaceChildren(empty); numbers() }
 
-  // ---- Running it
-  const buttons = () => { runs.forEach((b, k) => { says(b, worker ? "Stop" : k ? "Run" : "Run your code"); b.classList.toggle("main", !worker) }); [...ons, ...kinds].forEach((r) => (r.closest("fieldset")!.disabled = !!worker)); time.lock(!!worker) }
-  const stay = (e: BeforeUnloadEvent) => e.preventDefault()
+  // ---- While it runs
   let recent: string[] = []
   function write(line: string, kind = "") {
     recent = recent.concat(line).slice(-80)
@@ -242,75 +233,49 @@ export function startCode(host: Host): Editor {
     while (out.childNodes.length > 1500) out.firstChild!.remove()
     if (low) out.scrollTop = out.scrollHeight
   }
-  async function wrong(why: string) {
-    // The last line of theirs that is mentioned is where it went wrong
+  // The last line of theirs that is mentioned is where it went wrong
+  async function wrong(why: string, s: Side) {
     const hit = [...recent.join("\n").matchAll(/File "[^"\n]*?([^\\/"\n]+\.py)", line (\d+)/g)].reverse().find((m) => kept(at()).includes(m[1]))
-    if (hit && who === host.side()) { file = hit[1] as File; await show(); pane(at(), file).mark(+hit[2]) }
-    tell(`${hit ? `${hit[1]}, line ${hit[2]}: ` : ""}${why}`.slice(0, 260), true)
+    if (hit && s === host.side()) { file = hit[1]; await show(); pane(at(), file).mark(+hit[2]) }
+    tell(`${hit ? `${hit[1]}, line ${hit[2]}: ` : ""}${why}`.slice(0, 260), true, s)
   }
-  function end(file?: Uint8Array<ArrayBuffer>) {
-    const s = who!
-    worker?.terminate(); worker = undefined; who = undefined
-    removeEventListener("beforeunload", stay); awake("code", false)
-    buttons()
-    return host.over(s, file)
-  }
-  async function go() {
-    if (worker) { const s = who!; write("Stopped", "c-note"); tell(end() ? "Stopped. What it learned until then is kept" : "Stopped", false, s); return }
-    await Promise.all([show(), card])
-    const s = host.side(), desk = at(), d = drafts[desk], long = time.get(), minutes = long === Infinity ? "inf" : String(+(long / 60).toFixed(2)), gpu = picked(ons) === "gpu", files = Object.fromEntries(kept(desk).map((f) => [f, text(desk, f)])) as Record<File, string>, begun = performance.now()
-    if (!files["train.py"] || worker) return
-    // Another script can be run too, when it says so itself: world.py shows the world
-    script = file.endsWith(".py") && file !== "model.py" && /__name__\s*==\s*["']__main__/.test(files[file] ?? "") ? file : "train.py"
-    const trains = script === "train.py"
-    panes.forEach((p) => (p.box.querySelector<HTMLElement>(".glow")!.hidden = true))
-    out.replaceChildren(); recent = []; clean()
-    write(`$ python models/${s}/${d.name}/${script}${trains ? ` --minutes ${minutes}` : ""}`, "c-note")
-    who = s
-    if (trains) { sent[s] = { desk, files }; put(`sent-${s}`, sent[s]) }
-    let odd = ""
-    const mine = (worker = new Worker(new URL("./py-worker.ts", import.meta.url), { type: "module" }))
-    addEventListener("beforeunload", stay); awake("code", true)
-    buttons(); if (trains) host.began(s); else host.looks(s)
-    mine.onerror = (e) => { if (mine !== worker) return; const why = e.message || "Python could not be started"; write(why, "c-bad"); wrong(why); end() }
-    mine.onmessage = async ({ data: n }: MessageEvent<News>) => {
-      if (mine !== worker) return
-      if (n.step) tell(n.step === "Training" ? `Running on your ${gpu ? "graphics card" : "processor"}` : `${n.step}. The first time this takes a few seconds`)
-      if (n.say !== undefined) write(n.say, n.bad ? "c-bad" : "")
-      if (n.met && n.met.side !== s) host.meets(s, n.met.id, n.met.file as Uint8Array<ArrayBuffer> | undefined)
-      // It learns on, whatever this page thinks of its model
-      if (n.film) host.films(n.film, n.file as Uint8Array<ArrayBuffer>)
-      if (n.info) numbers((JSON.parse(n.info) as Live).numbers)
-      if (n.show) try { host.shows(n.show, JSON.parse(n.info!), n.file as Uint8Array<ArrayBuffer> | undefined) } catch (e) { const why = `The lab cannot show this model: ${(e as Error).message}`; if (why !== odd) write((odd = why), "c-bad") }
-      if (n.over === undefined) return
-      if (n.error) await wrong(/fetch|import|network/i.test(n.error) && !recent[1] ? "Python could not be loaded. Is there a connection?" : n.error)
-      else tell(`Done in ${words(Math.max(1, (performance.now() - begun) / 1000))}${n.file || !trains ? "" : ". It wrote no model.onnx"}`)
-      try { end(trains ? (n.file as Uint8Array<ArrayBuffer> | undefined) : undefined) } catch (e) { host.over(s); tell(`This model.onnx cannot be used: ${(e as Error).message}`, true, s) }
-    }
-    const job: Job = { side: s, name: d.name, files, script, args: trains ? ["--minutes", minutes] : [], gpu, known: host.known(), panel: { prey: host.panel("prey"), predator: host.panel("predator") }, from: FROM }
-    mine.postMessage(job)
-  }
-  runs.forEach((b) => b.addEventListener("click", go))
-  slept(() => { if (worker) write("Your browser paused this tab in the background. It goes on now", "c-note") })
-  show(); buttons()
+  try { if (localStorage.getItem("flock-code-kind") === "heuristic") kinds.forEach((r) => (r.checked = r.value === "heuristic")) } catch { /* not allowed to remember */ }
+  kinds.forEach((r) => r.addEventListener("change", () => { try { localStorage.setItem("flock-code-kind", r.value) } catch { /* not allowed to remember */ } }))
   return {
-    show, rule, running: () => who, trains: () => script === "train.py", numbers,
-    written: (s) => ["train.py", "model.py"].some((f) => drafts[s].files[f] !== undefined),
-    async template(s) { return Object.fromEntries(await Promise.all(["train.py", "model.py"].map(async (f) => { const r = await fetch(`/bench/template/${s}/${f}`); if (!r.ok) throw new Error("The template could not be loaded. Is there a connection?"); return [f, (await r.text()).replace(/\r\n/g, "\n")] }))) },
+    show, rule, numbers, tell, write, wrong,
+    quiet: () => !recent[1], // nothing was written yet
+    // It begins or ends
+    runs(s: Side | undefined, line = "") {
+      running = s; kinds.forEach((r) => (r.closest("fieldset")!.disabled = !!s)); status()
+      if (!s) return
+      panes.forEach((p) => (p.box.querySelector<HTMLElement>(".glow")!.hidden = true))
+      out.replaceChildren(); recent = []; clean(); write(line, "c-note")
+    },
+    // What would run now. Another script can be run too, when it says so itself: world.py shows the world
+    async ask() {
+      await show()
+      const desk = at(), files = Object.fromEntries(kept(desk).map((f) => [f, text(desk, f)])) as Record<File, string>
+      if (!files["train.py"]) return undefined
+      const script = file.endsWith(".py") && file !== "model.py" && /__name__\s*==\s*["']__main__/.test(files[file] ?? "") ? file : "train.py"
+      return { desk, name: drafts[desk].name, files, hand: Object.keys(drafts[desk].files), script, trains: script === "train.py" }
+    },
+    resumes: (s: Side) => /--resume/.test(text(s, "train.py")), // can it go on from a last.pt?
+    // What was changed by hand, for the note next to the buttons
+    changed: (s: Side) => ["train.py", "model.py"].filter((f) => { const d = drafts[s].files[f]; return d !== undefined && d !== base[s][f] }),
+    world: (s: Side) => drafts[s].files["world.py"],
     // The numbers of a world. Whatever they wrote themselves stays
-    async world(numbers) {
+    async numbered(numbers: Record<string, number>) {
+      await show()
       const s = at(), t = drafts[s].files["world.py"], line = `    numbers = dict(${Object.entries(numbers).map(([k, v]) => `${k}=${v}`).join(", ")})`, old = /^    numbers = dict\([^)]*\)/m
       const from = t && old.test(t) ? t : await get("worlds", "physics")
       await fill(s, "world.py", from.replace(old, () => line)); file = "world.py"; await show(); tell("Your world, as code. Press Run to see it. train.py practises in it from now on")
     },
-    // What was put together with the buttons, as files
-    async open(s, files, seconds, at) { pick(kinds, "learned"); time.set(seconds); how(); file = "train.py"; await show(); for (const [f, t] of Object.entries(files)) await fill(s, f, t); await show(); pane(s, file).top(at); tell("This is what you put together, as code. Change anything, then press Run") },
-    // Everything the leaderboard asks for: the model, and the code that made it
-    folder(s, model) {
-      const { desk, files } = sent[s] ?? { desk: s as Desk, files: Object.fromEntries(kept(s).map((f) => [f, text(s, f)])) }, id = drafts[desk].name, a = el("a") as HTMLAnchorElement, code = { ...files, "method.md": text(desk, "method.md"), "card.json": text(desk, "card.json") }
-      a.href = URL.createObjectURL(zip([[`${id}/model.onnx`, new Uint8Array(model)], ...Object.entries(code).map(([f, t]) => [`${id}/${f}`, t!] as [string, string])]))
-      a.download = `${id}.zip`; a.click()
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+    // The code of a model from the shelf
+    async open(s: Side, rule: boolean, files: Record<string, string>, name: string) {
+      const desk: Desk = rule ? `${s}-heuristic` : s
+      kinds.forEach((r) => (r.checked = r.value === (rule ? "heuristic" : "learned"))); file = rule ? "model.py" : "train.py"; await show()
+      for (const [f, t] of Object.entries(files)) if (text(desk, f) !== t) await fill(desk, f, t)
+      await show(); tell(`This is the code of ${name}. Ctrl+Z brings yours back`)
     },
   }
 }

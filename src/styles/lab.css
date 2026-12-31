@@ -343,7 +343,8 @@ html.paper { overflow-y: scroll; } /* so that the page does not get wider or nar
 .foe-item { display: grid; grid-template-columns: 0.9rem minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; padding: 0.4rem 0.65rem; border-radius: 6px; color: var(--soft); cursor: pointer; } .foe-item b, .foe-item small { display: block; font-size: 0.92rem; } .foe-item small { font-size: 0.8rem; } .foe-item em { font-style: normal; font-weight: 650; font-variant-numeric: tabular-nums; }
 .foe-item + .foe-item { margin-top: 2px; } .foe-item:hover { background: var(--rule); color: var(--ink); } .foe-item:has(:checked) { background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: inset 3px 0 var(--c); color: var(--ink); } .foe-item:has(:focus-visible) { outline: 2px solid var(--blue); outline-offset: -2px; } .foe-item:has(:disabled) { cursor: default; } .foe-item:has(:disabled:not(:checked)) { opacity: 0.5; }
 /* For how long: any time at all */
-.long { display: grid; gap: 0.4rem; } .time-box { display: flex; gap: 0.4rem; }
+.which { display: grid; gap: 0.5rem; } .which > div { display: flex; align-items: center; gap: 1rem; } .which > div h2 { margin-right: auto; } .which .as-link { font-size: 0.84rem; } .which .as-link[data-fits] { justify-items: end; } .which .choice-now small { text-align: left; } .off > label .choice-now { opacity: 0.6; cursor: default; }
+.run-box { padding-top: 0.9rem; border-top: 1px solid var(--rule); } .long { display: grid; gap: 0.4rem; } .time-box { display: flex; gap: 0.4rem; }
 .steps { flex: 1; display: flex; align-items: center; min-width: 0; height: 2.2rem; border-radius: 6px; background: var(--rule); box-shadow: inset 0 -1px var(--mute); } .steps:hover { box-shadow: inset 0 -1px var(--ink); } .steps:focus-within { box-shadow: inset 0 -2px var(--blue); }
 .steps input { flex: 1; width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 0.9rem; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .steps button { position: relative; flex: none; width: 2.3rem; height: 100%; border: 0; background: none; cursor: pointer; } .steps button::before, .steps .more::after { content: ""; position: absolute; top: calc(50% - 1px); left: calc(50% - 0.35rem); width: 0.7rem; height: 2px; background: var(--soft); } .steps .more::after { rotate: 90deg; } .steps button:hover:not(:disabled)::before, .steps button:hover:not(:disabled)::after { background: var(--ink); } .steps button:disabled { opacity: 0.35; cursor: default; }
@@ -385,7 +386,7 @@ html.paper { overflow-y: scroll; } /* so that the page does not get wider or nar
 @media (prefers-reduced-motion: reduce) { .join i { animation: none !important; } .mix i, .cut { transition: none; } }
 .ide + .yours { margin-top: 0.8rem; }
 .gym-say { min-height: 1.4em; font-size: 1.05rem; font-weight: 700; line-height: 1.4; }
-.gym-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem 1.2rem; margin: 0; }
+.facts-box { container-type: inline-size; } .gym-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 1rem; margin: 0; } @container (min-width: 23rem) { .gym-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); } .gym-facts dd { font-size: 1.15rem; line-height: 1.6; } }
 .gym-facts div { padding-top: 0.6rem; border-top: 1px solid var(--rule); }
 .gym-facts dt { font-size: 0.86rem; color: var(--soft); }
 .gym-facts dd { margin: 0; font-size: 1.35rem; font-weight: 750; font-variant-numeric: tabular-nums; }

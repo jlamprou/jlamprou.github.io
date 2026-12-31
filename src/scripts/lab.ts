@@ -667,10 +667,17 @@ async function lab(board: Board, live: boolean) {
   two.forEach((m) => m.addEventListener("change", () => compared(kindOf, two[0].value, two[1].value)))
   const versus = (side: Side) => { compared(side, MINE, board[side][0].id); location.hash = "models" }
 
+  // How a built-in rule does in the practice sky against somebody, to compare with
+  async function simple(side: Side, foe: Chosen) {
+    const id = side === "prey" ? "Boids" : "Ambusher", r = WORLDS.Official.rules, less = Math.sqrt(60 / r.birds), small = { ...r, birds: 60, width: r.width * less, height: r.height * less }
+    const got = await measure(Array.from({ length: 6 }, (_, k) => ({ rules: small, seed: 500 + k, seconds: 40, [side]: { rule: id }, [side === "prey" ? "predator" : "prey"]: foe.flyer }) as Omit<Task, "id">), () => {}), v = mean(got.map((x) => x.catches))
+    return { v, name: `${id}: ${Math.round(v)}` }
+  }
+
   // ---- Training, which is only loaded by those who want it
   const link: Lab = {
     known: () => SIDES.flatMap((s) => board[s].filter((e) => !e.rule).map((e) => `${s}/${e.id}`)),
-    nobody: NONE, stage: show_, get, choose, list: everybody, judge, standing, watch, compare: versus, stop: () => halt?.(new Error("Not scored yet")),
+    nobody: NONE, stage: show_, get, choose, list: everybody, judge, simple, standing, watch, compare: versus, stop: () => halt?.(new Error("Not scored yet")),
     panel: (side) => board.panel[side].map((id) => ({ id, name: nameOf(side === "prey" ? "predator" : "prey", id) })),
     read(side, bytes) { const model = new Model(bytes); return { pilot: flier(model, side), weights: model.numbers } },
     async take(side, name, bytes, mark, trained) { const me: Chosen = { id: MINE, name, mark, pilot: flier(new Model(bytes), side), flyer: { file: bytes }, trained }; mine_(side, me); if (home()[side].id === MINE) await use(side, MINE); return me },
@@ -688,10 +695,10 @@ async function lab(board: Board, live: boolean) {
   restart()
   look("prey")
   // One thing at a time: the address says which
-  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const code = /^#yours(:|$)/.test(location.hash), at = location.hash.split("?")[0], v = code ? "train" : tabs.find((t) => t.hash === at)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } lend(v === "train"); stale = true; if (v === "leaderboard") ranks.show(location.hash); if (v === "models" && !ready) compared("prey", ...pairOf("prey")); if (v === "train") { if (code && !gym) { $("t-easy").hidden = true; $("t-code").hidden = false } train().then((g) => { g?.turn(code || $<HTMLInputElement>("t-own").checked); g?.look() }) } repaint() }
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const code = /^#yours(:|$)/.test(location.hash), at = location.hash.split("?")[0], v = code ? "train" : tabs.find((t) => t.hash === at)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } lend(v === "train"); stale = true; if (v === "leaderboard") ranks.show(location.hash); if (v === "models" && !ready) compared("prey", ...pairOf("prey")); if (v === "train") { if (code && !gym) { $("t-easy").hidden = true; $("t-code").hidden = $("t-ide").hidden = false } train().then((g) => { g?.turn(code || $<HTMLInputElement>("t-own").checked); g?.look() }) } repaint() }
   addEventListener("hashchange", () => { turn(); scrollTo(0, 0) })
   turn()
-  try { if (localStorage.getItem("flock-trained")) train() } catch { /* not allowed to remember */ }
+  try { if (localStorage.getItem("flock-trained") || JSON.parse(localStorage.getItem("flock-models") ?? "{}").any) train() } catch { /* not allowed to remember */ }
   const redress = () => { colours(); repaint(); stale = true }
   new MutationObserver(redress).observe(document.documentElement, { attributeFilter: ["class"] })
   addEventListener("resize", redress)
