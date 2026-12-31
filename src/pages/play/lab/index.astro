@@ -83,7 +83,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
 
       <section id="view-models" class="view" aria-label="Models" hidden>
         <div class="row top-row"><h2>Two models, side by side</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="compared" value="prey" checked />Birds</label><label><input type="radio" name="compared" value="predator" />Falcons</label></fieldset><p id="models-say" role="status"></p></div>
-        <div id="models" class="models">
+        <div id="both-models" class="models">
           <div class="panel versus-card">
             {["a", "b"].map((m) => <div class={`corner at-${m}`}><label><span class={`line-${m}`}>{m === "a" ? "First model" : "Second model"}</span><select id={`model-${m}`}></select></label><p class="score-big"><b id={`model-${m}-score`}>–</b> caught a minute, <span id={`model-${m}-place`}></span></p><p class="note" id={`model-${m}-about`}></p></div>)}
             <ul id="m-results" class="tape"></ul>

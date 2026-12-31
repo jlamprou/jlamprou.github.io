@@ -658,8 +658,8 @@ async function lab(board: Board, live: boolean) {
     kinds.forEach((r) => (r.checked = r.value === side))
     two.forEach((m, k) => fill(m, side, k ? b : a)); card(side, "model-a", a); card(side, "model-b", b)
     const turn = ++pairing
-    $("models").classList.add("busy")
-    try { const [x, y] = await Promise.all([fetched(side, a), fetched(side, b)]); if (turn === pairing) await compare(side, x, y) } catch (e) { if (turn === pairing) { $("models").classList.remove("busy"); problem((e as Error).message) } }
+    $("both-models").classList.add("busy")
+    try { const [x, y] = await Promise.all([fetched(side, a), fetched(side, b)]); if (turn === pairing) await compare(side, x, y) } catch (e) { if (turn === pairing) { $("both-models").classList.remove("busy"); problem((e as Error).message) } }
   }
   two.forEach(dropdown)
   const pairOf = (side: Side): [string, string] => (side === "prey" ? ["selfish", "Boids"] : ["champion", "Ambusher"])

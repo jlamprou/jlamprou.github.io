@@ -50,9 +50,9 @@ export function startModels(moments: (side: Side) => Promise<{ flock: Flyer; mom
   return Object.assign(compare, { animate })
   async function compare(side: Side, a: Known, b: Known) {
     const mine = ++ask_, names = [a.name, a.name === b.name ? `${b.name} (B)` : b.name]
-    $("models").classList.add("busy")
+    $("both-models").classList.add("busy")
     says("models-say", "Asking both models…")
-    const [pa, pb] = await Promise.all([study(side, a, 0), study(side, b, 1)]).catch((e) => { if (mine === ask_) { $("models").classList.remove("busy"); says("models-say", "") } throw e })
+    const [pa, pb] = await Promise.all([study(side, a, 0), study(side, b, 1)]).catch((e) => { if (mine === ask_) { $("both-models").classList.remove("busy"); says("models-say", "") } throw e })
     if (mine !== ask_) return
     const pair = (get: (p: Profile) => [number, number][] | undefined): Line[] => [{ name: names[0], colour: A(), at: get(pa) ?? [] }, { name: names[1], colour: B(), at: get(pb) ?? [], dash: true }]
     const top = (get: (p: Profile) => [number, number][] | undefined) => Math.max(0.1, ...[pa, pb].flatMap((p) => (get(p) ?? []).map((q) => Math.abs(q[1])))), nice = (v: number) => { const u = 10 ** Math.floor(Math.log10(v)); return [1, 1.2, 1.6, 2, 3, 4, 5, 6, 8, 10].map((k) => k * u).find((k) => k >= v * 0.999)! }
@@ -100,6 +100,6 @@ export function startModels(moments: (side: Side) => Promise<{ flock: Flyer; mom
       return li
     }))
     says("models-say", "")
-    $("models").classList.remove("busy")
+    $("both-models").classList.remove("busy")
   }
 }
