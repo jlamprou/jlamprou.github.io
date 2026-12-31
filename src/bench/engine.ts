@@ -1,6 +1,6 @@
 // Flock, the benchmark: a sky with birds (prey) and one falcon (predator). The same file runs in the browser
 // and in the judge, so anyone can replay a score. Everything random comes from the seed.
-export const VERSION = "0.1"
+export const VERSION = "0.2"
 export const DT = 1 / 60, SUBSTEPS = 3 // physics runs 60 times a second, both sides decide 20 times a second
 export const NEAR = 6, PREY_OBS = 10 + 4 * NEAR, WATCHED = 24, WAYS = 16, FACTS = 12, OWN = 8 + 2 * WAYS, PREDATOR_OBS = OWN + WATCHED * FACTS
 
@@ -52,7 +52,7 @@ export class Arena {
   private place: () => number
   private luck: () => number
 
-  constructor(readonly rules: Rules, readonly seed = 1) {
+  constructor(public rules: Rules, readonly seed = 1) {
     const n = (this.n = Math.round(rules.birds))
     this.place = random(seed * 2 + 1)
     this.luck = random(seed * 2 + 2)
@@ -70,6 +70,19 @@ export class Arena {
     }
     this.falcon.x = (this.place() * 2 - 1) * rules.width
     this.falcon.y = (this.place() * 2 - 1) * rules.height
+    this.look()
+  }
+
+  // Another world in the middle of a game, for training. The number of birds stays
+  change(rules: Partial<Rules>) {
+    this.rules = { ...this.rules, ...rules, birds: this.n }
+    this.look()
+  }
+
+  // Everybody somewhere else, for a world whose physics is played outside. birds: x, y and speed for each. falcon: the same, then dive and wait
+  move(birds: Float32Array, [x, y, vx, vy, dive, wait]: Float32Array) {
+    for (let i = 0; i < this.n; i++) for (let k = 0; k < 2; k++) { this.pos[i * 2 + k] = birds[i * 4 + k]; this.vel[i * 2 + k] = birds[i * 4 + 2 + k] }
+    this.falcon = { x, y, vx, vy, dive, wait }
     this.look()
   }
 

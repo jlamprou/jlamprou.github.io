@@ -2,6 +2,8 @@
   "name": "Skilled",
   "author": "Ioannis Lamprou",
   "github": "jlamprou",
+  "kind": "learned",
   "method": "PPO, small plain network",
-  "about": "The Skilled falcon of the game"
+  "about": "The Skilled falcon of the game",
+  "code": "https://github.com/jlamprou/flock-benchmark/tree/b6e16371ceaaf67523e8b0303921a7dfdcb20ca3/baselines"
 }

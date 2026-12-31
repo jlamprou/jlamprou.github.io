@@ -1,5 +1,6 @@
 // Drawing for the lab: colours that follow the theme, and one kind of chart for everything
-export const C = { ink: "", soft: "", line: "", rule: "", red: "", blue: "", sheet: "", mute: "" }
+export const C = { ink: "", soft: "", line: "", rule: "", red: "", blue: "", sheet: "", mute: "", gold1: "", gold2: "", gold3: "" }
+export const S: string[] = new Array(8).fill("") // eight colours for things that are told apart, always in this order
 export const el = (tag: string, text = "", cls = "") => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e }
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -9,6 +10,7 @@ let font = "", unit = 1
 export function colours() {
   const s = getComputedStyle(document.body)
   for (const k of Object.keys(C) as (keyof typeof C)[]) C[k] = s.getPropertyValue(`--${k}`).trim()
+  S.forEach((_, k) => (S[k] = s.getPropertyValue(`--s${k + 1}`).trim()))
   font = s.fontFamily
   unit = (parseFloat(getComputedStyle(document.documentElement).fontSize) / 16) * 1.08 // charts grow with the text of the page
 }
@@ -40,13 +42,15 @@ export function chart(where: string | HTMLCanvasElement, paint: Paint) {
 }
 export const repaint = () => { for (const c of kept.keys()) run(c) }
 
-export type Line = { name: string; colour: string; at: [number, number][]; dash?: boolean; fill?: boolean }
-type Axes = { lines: Line[]; x: [number, number]; y: [number, number]; xs: (v: number) => string; ys: (v: number) => string; mark?: { v: number; name: string }; ticks?: number[]; zero?: boolean }
+export type Line = { name: string; colour: string; at: [number, number][]; dash?: boolean; fill?: boolean; bold?: boolean }
+type Axes = { lines: Line[]; x: [number, number]; y: [number, number]; xs: (v: number) => string; ys: (v: number) => string; mark?: { v: number; name: string; under?: boolean }; ticks?: number[]; zero?: boolean; named?: boolean; notes?: [number, string][]; left?: number } // named: every line has its name at its end
 const value = (l: Line, x: number) => { const p = l.at; if (!p.length) return undefined; let k = p.findIndex((q) => q[0] >= x); if (k < 0) k = p.length - 1; const a = p[Math.max(0, k - 1)], b = p[k], d = b[0] - a[0]; return d ? a[1] + (b[1] - a[1]) * clamp((x - a[0]) / d, 0, 1) : b[1] }
 export function lines(where: string | HTMLCanvasElement, o: () => Axes) {
   chart(where, (g, w, h, at) => {
-    const { lines: all, x: [x0, x1], y: [y0, y1], xs, ys, mark, ticks = [x0, (x0 + x1) / 2, x1], zero } = o()
-    const L = 34, top = 16, b = h - 17, R = w - 6, X = (v: number) => L + ((v - x0) / (x1 - x0)) * (R - L), Y = (v: number) => b - ((v - y0) / (y1 - y0)) * (b - top)
+    const { lines: all, x: [x0, x1], y: [y0, y1], xs, ys, mark, ticks = [x0, (x0 + x1) / 2, x1], zero, named, notes = [], left: L = 34 } = o()
+    let side = 0
+    if (named) { g.font = `600 11px ${font}`; side = Math.min(w * 0.36, Math.max(...all.map((l) => g.measureText(l.name).width)) + 16) }
+    const top = 16, b = h - 17, R = w - 6 - side, X = (v: number) => L + ((v - x0) / (x1 - x0)) * (R - L), Y = (v: number) => b - ((v - y0) / (y1 - y0)) * (b - top)
     g.lineWidth = 1
     g.strokeStyle = C.rule
     for (const v of zero ? [y0, 0, y1] : [y0, (y0 + y1) / 2, y1]) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(L, y); g.lineTo(R, y); g.stroke(); write(g, ys(v), L - 6, y + 4, "right") }
@@ -58,13 +62,38 @@ export function lines(where: string | HTMLCanvasElement, o: () => Axes) {
       if (!l.at.length) continue
       const go = () => { g.beginPath(); l.at.forEach(([x, y]) => g.lineTo(X(x), Y(clamp(y, y0, y1)))) }
       if (l.fill) { go(); g.lineTo(X(l.at.at(-1)![0]), b); g.lineTo(X(l.at[0][0]), b); g.fillStyle = l.colour; g.globalAlpha = 0.12; g.fill(); g.globalAlpha = 1 }
-      go(); g.strokeStyle = l.colour; g.lineWidth = 2; if (l.dash) g.setLineDash([6, 4]); g.stroke(); g.setLineDash([])
+      go(); g.strokeStyle = l.colour; g.lineWidth = l.bold ? 2.75 : named ? 1.6 : 2; if (l.dash) g.setLineDash([6, 4]); g.stroke(); g.setLineDash([])
+    }
+    // Moments that somebody marked. The last one says what it was, the others when the pointer is there
+    if (notes.length) {
+      g.strokeStyle = C.mute; g.lineWidth = 1; g.setLineDash([2, 3])
+      for (const [t] of notes) if (t >= x0 && t <= x1) { g.beginPath(); g.moveTo(X(t), top); g.lineTo(X(t), b); g.stroke() }
+      g.setLineDash([])
+      const now = at ? x0 + ((at.x - L) / (R - L)) * (x1 - x0) : Infinity, [t, text] = notes.filter((n) => n[0] <= now).at(-1) ?? notes[0], left = X(clamp(t, x0, x1)), room = left > L + (R - L) / 2
+      let short = text; g.font = `600 11px ${font}`; while (short.length > 4 && g.measureText(short).width > (room ? left - L : R - left) - 6) short = `${short.replace(/…$/, "").slice(0, -1)}…`
+      write(g, short, room ? left - 4 : left + 4, 10, room ? "right" : "left", C.ink, 11, 600)
+    }
+    // The names at the ends: next to where each line stands now, and never on top of each other
+    if (named) {
+      const tags = all.filter((l) => l.at.length).map((l) => ({ l, y: Y(clamp(l.at.at(-1)![1], y0, y1)) })).sort((a, b) => a.y - b.y), gap = Math.min(13, (b - top) / Math.max(1, tags.length - 1))
+      tags.forEach((t, k) => { t.y = Math.max(t.y, k ? tags[k - 1].y + gap : top) })
+      for (let k = tags.length - 1, most = b; k >= 0; k--, most -= gap) tags[k].y = Math.min(tags[k].y, most)
+      for (const { l, y } of tags) { g.fillStyle = l.colour; g.beginPath(); g.arc(R + 8, y, 3, 0, 7); g.fill(); let text = l.name; g.font = `${l.bold ? 700 : 500} 11px ${font}`; while (text.length > 3 && g.measureText(text).width > side - 14) text = `${text.replace(/…$/, "").slice(0, -1)}…`; write(g, text, R + 14, y + 4, "left", l.bold ? C.ink : C.soft, 11, l.bold ? 700 : 500) }
     }
     // Its name stands on top of the lines, on a piece of paper of its own
-    if (mark && !at) { write(g, mark.name, R, Y(mark.v) - 5, "right"); const wide = g.measureText(mark.name).width; g.fillStyle = C.sheet; g.fillRect(R - wide - 4, Y(mark.v) - 16, wide + 4, 14); write(g, mark.name, R, Y(mark.v) - 5, "right") }
+    if (mark && !at) { const y = Y(mark.v) + (mark.under ? 14 : -5); write(g, mark.name, R, y, "right"); const wide = g.measureText(mark.name).width; g.fillStyle = C.sheet; g.fillRect(R - wide - 4, y - 11, wide + 4, 14); write(g, mark.name, R, y, "right") }
     if (!at || at.x < L - 4) return
     const x = clamp(x0 + ((at.x - L) / (R - L)) * (x1 - x0), x0, Math.max(x0, ...all.map((l) => l.at.at(-1)?.[0] ?? x0)))
     g.strokeStyle = C.soft; g.lineWidth = 1; g.beginPath(); g.moveTo(X(x), top); g.lineTo(X(x), b); g.stroke()
+    if (named) {
+      // Too many numbers for one line: a small table next to the pointer
+      const told = all.map((l) => ({ l, v: value(l, x) })).filter((t) => t.v !== undefined).sort((p, q) => +!!q.l.bold - +!!p.l.bold || q.v! - p.v!), wide = Math.max(...told.map((t) => { g.font = `600 11px ${font}`; return g.measureText(t.l.name).width })) + 52, high = told.length * 14 + 22, left = X(x) + 12 + wide > w ? X(x) - 12 - wide : X(x) + 12, up = clamp(at.y - high / 2, 0, Math.max(0, h - high))
+      for (const { l, v } of told) { g.fillStyle = l.colour; g.strokeStyle = C.sheet; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(clamp(v!, y0, y1)), 4, 0, 7); g.fill(); g.stroke() }
+      g.fillStyle = C.sheet; g.strokeStyle = C.line; g.lineWidth = 1; g.beginPath(); g.roundRect(left, up, wide, high, 6); g.fill(); g.stroke()
+      write(g, xs(x), left + 8, up + 14)
+      told.forEach(({ l, v }, k) => { const y = up + 28 + k * 14; g.fillStyle = l.colour; g.beginPath(); g.arc(left + 11, y - 4, 3, 0, 7); g.fill(); write(g, l.name, left + 19, y, "left", C.ink, 11, l.bold ? 700 : 500); write(g, ys(v!), left + wide - 8, y, "right", C.ink, 11, 700) })
+      return
+    }
     const text = [xs(x)]
     for (const l of all) { const v = value(l, x); if (v === undefined) continue; g.fillStyle = l.colour; g.strokeStyle = C.sheet; g.lineWidth = 2; g.beginPath(); g.arc(X(x), Y(clamp(v, y0, y1)), 4.5, 0, 7); g.fill(); g.stroke(); text.push(all.length > 1 ? `${l.name} ${ys(v)}` : ys(v)) }
     write(g, text.join("   "), clamp(X(x), L + 60, R - 60), 10, "center", C.ink, 11, 650)
@@ -90,3 +119,16 @@ export function dots(id: string, all: { v: number; name: string; big?: boolean }
   })
 }
 export function dart(g: CanvasRenderingContext2D, x: number, y: number, a: number, s: number) { const c = Math.cos(a) * s, d = -Math.sin(a) * s; g.moveTo(x + c, y + d); g.lineTo(x - c * 0.8 - d * 0.55, y - d * 0.8 + c * 0.55); g.lineTo(x - c * 0.4, y - d * 0.4); g.lineTo(x - c * 0.8 + d * 0.55, y - d * 0.8 - c * 0.55); g.closePath() }
+
+// A number to drag. The whole row is the control: it fills up behind its name, and a notch marks the usual value,
+// which a double click brings back. Underneath is a real range input, so keys and screen readers work as always
+export function dial(name: string, [min, max, step]: [number, number, number], o: { get(): number; set(v: number): void; usual(): number; text(v: number): string }) {
+  const row = el("label", "", "dial"), value = el("output"), input = document.createElement("input"), part = (v: number) => String(clamp((v - min) / (max - min), 0, 1))
+  const show = () => { const v = o.get(), usual = o.usual(); input.value = String(v); row.style.setProperty("--at", part(v)); row.style.setProperty("--usual", part(usual)); says(value, o.text(v)); row.classList.toggle("changed", Math.abs(v - usual) > step / 3) }
+  Object.assign(input, { type: "range", min, max, step })
+  input.addEventListener("input", () => { o.set(+input.value); show() })
+  row.addEventListener("dblclick", () => { if (!input.disabled) { o.set(o.usual()); show() } })
+  row.append(input, el("span", name), value)
+  show()
+  return { row, input, show }
+}

@@ -1,0 +1,14 @@
+---
+import { Code } from "astro:components"
+// A piece of code with its colours, which are worked out when the page is built. With two versions, the page shows the one
+// for its side: both take the same room, so nothing moves
+type Props = { title: string; lang: "bash" | "python"; code?: string; prey?: string; predator?: string }
+const { title, lang, code, prey, predator } = Astro.props
+const all = code ? [[undefined, code]] : [["predator", predator!], ["prey", prey!]]
+---
+<div class:list={["code", lang]}>
+  <div class="code-top"><b>{title}</b><button class="copy" type="button">Copy</button></div>
+  <div class="code-all">
+    {all.map(([side, text]) => <div data-code={side} class:list={{ off: side === "prey" }}><Code code={text!} lang={lang} themes={{ light: "github-light", dark: "github-dark-dimmed" }} /></div>)}
+  </div>
+</div>

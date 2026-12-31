@@ -2,6 +2,8 @@
   "name": "Caring",
   "author": "Ioannis Lamprou",
   "github": "jlamprou",
+  "kind": "learned",
   "method": "PPO, arms race, shared loss",
-  "about": "Minds when a neighbour is caught"
+  "about": "Minds when a neighbour is caught",
+  "code": "https://github.com/jlamprou/flock-benchmark/tree/b6e16371ceaaf67523e8b0303921a7dfdcb20ca3/baselines"
 }

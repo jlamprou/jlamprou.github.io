@@ -161,7 +161,10 @@ function moved(a: Tensor, order: number[]): Tensor {
   return out
 }
 // Row by row, four columns of weights at a time. A plain function with plain loops: the browser makes it fastest that way
+// Flock Lab may use faster loops while a model practises, with a digit less. The judge never does
+export const quick: { table?: (...a: Parameters<typeof table>) => boolean; tanh?: (o: Tensor["d"], x: Tensor["d"]) => boolean; weights?: WeakSet<object> } = {}
 function table(o: Float32Array, at: number, p: Tensor["d"], pa: number, q: Tensor["d"], qa: number, m: number, k: number, n: number) {
+  if (m * k * n > 400 && quick.table?.(o, at, p, pa, q, qa, m, k, n)) return
   const four = k - (k % 4)
   for (let r = 0; r < m; r++) {
     const to = at + r * n, w = pa + r * k
@@ -240,7 +243,7 @@ const shaped = (x: Tensor, s: number[]): Tensor => { if (size(s) !== x.d.length)
 const OPS: Record<string, Op> = {
   Add: ([x, y]) => pair(x!, y!, null, addRow), Sub: two((x, y) => x - y), Mul: ([x, y]) => pair(x!, y!, null, mulRow), Div: ([x, y]) => pair(x!, y!, x!.d instanceof Float64Array ? (a, b) => Math.trunc(a / b) : (a, b) => a / b), Pow: two((x, y) => x ** y), Mod: two((x, y) => x - y * Math.floor(x / y)),
   Max: many(Math.max), Min: many(Math.min), Greater: two((x, y) => +(x > y)), GreaterOrEqual: two((x, y) => +(x >= y)), Less: two((x, y) => +(x < y)), LessOrEqual: two((x, y) => +(x <= y)), Equal: two((x, y) => +(x === y)), And: two((x, y) => +(!!x && !!y)), Or: two((x, y) => +(!!x || !!y)), Not: one((x) => +!x),
-  Tanh: ([x]) => { const out = make(x!.s), a = x!.d, o = out.d; for (let i = 0; i < a.length; i++) o[i] = tanh(a[i]); return out }, Relu: one((x) => (x > 0 ? x : 0)), Sigmoid: one((x) => 1 / (1 + Math.exp(-x))), Exp: one(Math.exp), Log: one(Math.log), Sqrt: one(Math.sqrt), Abs: one(Math.abs), Neg: one((x) => -x), Reciprocal: one((x) => 1 / x), Sin: one(Math.sin), Cos: one(Math.cos), Floor: one(Math.floor), Ceil: one(Math.ceil), Sign: one(Math.sign), Erf: one(erf),
+  Tanh: ([x]) => { const out = make(x!.s), a = x!.d, o = out.d; if (!quick.tanh?.(o, a)) for (let i = 0; i < a.length; i++) o[i] = tanh(a[i]); return out }, Relu: one((x) => (x > 0 ? x : 0)), Sigmoid: one((x) => 1 / (1 + Math.exp(-x))), Exp: one(Math.exp), Log: one(Math.log), Sqrt: one(Math.sqrt), Abs: one(Math.abs), Neg: one((x) => -x), Reciprocal: one((x) => 1 / x), Sin: one(Math.sin), Cos: one(Math.cos), Floor: one(Math.floor), Ceil: one(Math.ceil), Sign: one(Math.sign), Erf: one(erf),
   Atan: one(Math.atan), Softplus: one((x) => Math.log1p(Math.exp(x))), LeakyRelu: one((x, a) => (x < 0 ? x * (a.alpha?.f ?? 0.01) : x)), Elu: one((x, a) => (x < 0 ? (a.alpha?.f ?? 1) * Math.expm1(x) : x)), HardSwish: one((x) => x * Math.min(1, Math.max(0, x / 6 + 0.5))),
   Gelu: one((x, a) => (a.approximate?.s === "tanh" ? 0.5 * x * (1 + Math.tanh(Math.sqrt(2 / Math.PI) * (x + 0.044715 * x ** 3))) : 0.5 * x * (1 + erf(x / Math.SQRT2)))),
   Identity: ([x]) => x!, Dropout: ([x]) => x!, Cast: ([x], a) => ({ s: x!.s, d: a.to?.i === 7 || a.to?.i === 6 ? Float64Array.from(x!.d, Math.trunc) : a.to?.i === 9 ? Float32Array.from(x!.d, (v) => +!!v) : Float32Array.from(x!.d) }),
@@ -327,6 +330,7 @@ export class Model {
     const ready = new Set(this.fixed.keys())
     this.nodes = this.nodes.filter((n) => { if (n.op !== "Constant" && !(n.in.length && n.in.every((i) => !i || ready.has(i)))) return true; this.work(n, this.fixed); n.out.forEach((o) => ready.add(o)); return false })
     this.turn()
+    this.fixed.forEach((t) => quick.weights?.add(t.d)) // everything else changes from call to call
     this.layers = this.nodes.filter((n) => PLAIN.has(n.op)).map((n) => n.out[0])
   }
   // Tables of weights that are used on their side are turned once, not at every step

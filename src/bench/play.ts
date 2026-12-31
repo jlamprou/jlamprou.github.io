@@ -55,6 +55,14 @@ export const RULES: Record<Side, Record<string, { about: string; pilot: Pilot }>
   },
 }
 
+// Whom everybody meets: two rules that always stay the same, and the leaders of the other side, which the judge looks up
+export const FIXED: Record<Side, string[]> = { prey: ["Chaser", "Ambusher"], predator: ["Runaway", "Boids"] }
+// From best to worst. Models whose scores are closer than the error of both together share a place
+export function places(all: { score: number; error: number }[]): number[] {
+  let last = 1
+  return all.map((m, k) => (last = Math.max(last, 1 + all.slice(0, k).filter((o) => Math.abs(o.score - m.score) > Math.hypot(o.error, m.error)).length)))
+}
+
 export interface Result { catches: number; dives: number; hits: number; life: number; tight: number; alignment: number; order: number; gap: number }
 export const step = (a: Arena, prey: Pilot, predator: Pilot) => a.step(prey.act(a.preyObs, a.n), predator.act(a.predatorObs, 1))
 export function match(rules: Rules, seed: number, seconds: number, prey: Pilot, predator: Pilot): Result {

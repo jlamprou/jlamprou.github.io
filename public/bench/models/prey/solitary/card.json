@@ -2,6 +2,8 @@
   "name": "Solitary",
   "author": "Ioannis Lamprou",
   "github": "jlamprou",
+  "kind": "learned",
   "method": "PPO against a learning falcon",
-  "about": "Stopped flocking to survive"
+  "about": "Stopped flocking to survive",
+  "code": "https://github.com/jlamprou/flock-benchmark/tree/b6e16371ceaaf67523e8b0303921a7dfdcb20ca3/baselines"
 }

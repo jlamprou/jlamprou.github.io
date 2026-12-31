@@ -1,20 +1,23 @@
 import { Arena, OFFICIAL, VERSION, DT, NEAR, OWN, FACTS, PREDATOR_OBS, PREY_OBS, SUBSTEPS, WORLDS, shape, type Rules } from "../bench/engine"
 import { LIMITS, Model } from "../bench/onnx"
-import { RULES, type Pilot, type Result, type Side } from "../bench/play"
+import { RULES, places, type Pilot, type Result, type Side } from "../bench/play"
 import type { Ask, Flyer, Moment, Painted, Task, Told } from "./lab-worker"
-import { $, C, chart, clamp, colours, columns, dart, dots, el, lines, mean, repaint, says, sheet, write } from "./lab-draw"
+import { $, C, chart, clamp, colours, columns, dart, dial, dots, el, lines, mean, repaint, says, sheet, write } from "./lab-draw"
+import { startBoard, type Board } from "./lab-board"
+import { camera } from "./lab-camera"
+import { picture, type Film } from "./lab-film"
 import { dropdown } from "./lab-pick"
 import { startGlide } from "./glide"
 import { startModels, type Known } from "./lab-models"
+import type { Gym, Lab, Shown } from "./lab-train"
 import { PARTS, answer, flier, rule } from "./lab-study"
 
 // Flock Lab: any two models in one sky, what goes on inside them, and the leaderboard
 const REPO = "jlamprou/flock-benchmark", LIVE = `https://raw.githubusercontent.com/${REPO}/main/`, HERE = "/bench/"
-type Entry = { id: string; name: string; author: string; method: string; github?: string; link?: string; about?: string; rule?: boolean; weights: number; score: number; error: number; worst: string; against: Record<string, number>; worlds: Record<string, number>; habits: Record<string, number>; everyone: Record<string, number> }
-type Board = { version: string; seeds: number; seconds: number; panel: Record<Side, string[]>; prey: Entry[]; predator: Entry[] }
-type Chosen = { id: string; name: string; pilot: Pilot; flyer: Flyer; mark?: number }
+type Chosen = { id: string; name: string; pilot: Pilot; flyer: Flyer; mark?: number; trained?: boolean }
 const MINE = "_own" // no folder on the leaderboard can have this name
 const SIDES: Side[] = ["prey", "predator"], STEP = DT * SUBSTEPS
+const NONE: Chosen = { id: "", name: "", pilot: { act: () => [] }, flyer: {} } // somebody that only the code of a visitor knows
 
 export async function startLab() {
   colours()
@@ -30,6 +33,7 @@ async function lab(board: Board, live: boolean) {
     throw new Error(`Could not load ${path}`)
   }
   const asked = new URLSearchParams(location.search), rules: Rules = { ...OFFICIAL }, own: Partial<Record<Side, Chosen>> = {}
+  let away: { sides: Record<Side, Chosen>; stale: boolean; back(): void } | undefined
   let sides!: Record<Side, Chosen>, seed = 1, arena = new Arena(rules, seed), running = true, speed = 1, owed = 0
   const nameOf = (side: Side, id: string) => board[side].find((e) => e.id === id)?.name ?? id
 
@@ -43,62 +47,53 @@ async function lab(board: Board, live: boolean) {
     const file = await get(`models/${side}/${id}/model.onnx`)
     return { id, name: nameOf(side, id), pilot: flier(new Model(file), side), flyer: { file } }
   }
+  const everybody = (side: Side) => [...board[side]].sort((a, b) => +!!a.rule - +!!b.rule).map((e) => ({ id: e.id, name: e.name, by: e.rule ? RULES[side][e.id]?.about : e.author, score: e.score.toFixed(1), group: e.rule ? "Built in" : "Leaderboard" }))
   const menus = Object.fromEntries(SIDES.map((s) => [s, $<HTMLSelectElement>(`pick-${s}`)])) as Record<Side, HTMLSelectElement>
   function fill(menu: HTMLSelectElement, side: Side, was?: string) {
     menu.replaceChildren()
     const group = (label: string, all: [string, string, string?, string?][]) => { if (!all.length) return; const g = document.createElement("optgroup"); g.label = label; for (const [v, t, by, score] of all) { const o = new Option(t, v); if (by) o.dataset.by = by; if (score) o.dataset.score = score; g.append(o) } menu.append(g) }
-    if (own[side]) group("Yours", [[MINE, own[side]!.name, "your file"]])
-    group("Leaderboard", board[side].filter((e) => !e.rule).map((e) => [e.id, e.name, e.author, e.score.toFixed(1)]))
-    group("Simple rules", board[side].filter((e) => e.rule).map((e) => [e.id, e.name, RULES[side][e.id]?.about, e.score.toFixed(1)]))
+    if (own[side]) group("Yours", [[MINE, own[side]!.name, own[side]!.trained ? "trained here" : "your file"]])
+    for (const g of ["Leaderboard", "Built in"]) group(g, everybody(side).filter((e) => e.group === g).map((e) => [e.id, e.name, e.by, e.score]))
     if (was) menu.value = was
   }
-  const list = (side: Side) => fill(menus[side], side, sides?.[side].id)
+  const list = (side: Side) => fill(menus[side], side, home()?.[side].id)
   const problem = (text: string) => { if (/fetch|load failed|network/i.test(text)) text = "Something did not load. Please check your connection and try again."; $("problem").textContent = text; $("problem").hidden = !text }
   async function use(side: Side, id: string) {
-    const turn = ++asks[side], had = sides[side], put = (c: Chosen) => { sides[side] = c; menus[side].value = c.id; recast(); restart() }
+    const turn = ++asks[side], had = home()[side], put = (c: Chosen) => { menus[side].value = c.id; if (away) { away.sides = { ...away.sides, [side]: c }; away.stale = true; return } sides[side] = c; recast(); restart() }
     try { problem(""); const got = await choose(side, id); if (turn === asks[side]) put(got) } catch (e) { if (turn !== asks[side]) return; problem((e as Error).message); put(had) }
   }
+  const home = () => (away ? away.sides : sides)
   const asks = { prey: 0, predator: 0 } // the last choice counts, not the last one to arrive
-  let mine: Side = "prey", card_: Side = "prey", halt: ((why: Error) => void) | undefined // the ladder on show, the side of your file, and how to stop its test
+  let halt: ((why: Error) => void) | undefined // stops the test of your model
   // Everybody on the leaderboard, with a place for yours
-  function ladder(score = own[mine]?.mark, doing = own[mine] ? "?" : "") {
-    const all: { name: string; v?: number }[] = board[mine].map((e) => ({ name: e.name, v: e.score })), low = mine === "prey", me = { name: own[mine]?.name ?? "Your model", v: score }, most = Math.max(...all.map((a) => a.v!), score ?? 0)
+  function standing(box: HTMLElement, side: Side, name: string, score?: number, doing = "", error = 0) {
+    const all: { name: string; v?: number; error: number; rule?: boolean }[] = board[side].map((e) => ({ name: e.name, v: e.score, error: e.error, rule: e.rule })), low = side === "prey", me = { name, v: score, error }, most = Math.max(...all.map((a) => a.v!), score ?? 0)
     const k = score === undefined ? all.length : all.findIndex((a) => (low ? a.v! > score : a.v! < score))
     all.splice(k < 0 ? all.length : k, 0, me)
-    $("ladder").replaceChildren(...all.map((a, i) => { const li = el("li", "", a === me ? "me" : ""), bar = el("i"); bar.style.setProperty("--v", String((a.v ?? 0) / most)); li.append(el("span", a === me && score === undefined ? "–" : String(i + 1)), el("b", a.name), bar, el("em", a.v === undefined ? doing || "?" : a.v.toFixed(1))); return li }))
-    says("ladder-say", low ? "Birds caught a minute. Low is good for birds." : "Birds caught a minute. High is good for falcons.")
-    laddered.forEach((x) => (x.checked = x.value === mine))
+    const sent = all.filter((a) => !a.rule && a.v !== undefined), place = places(sent.map((a) => ({ score: a.v!, error: a.error })))
+    const at = all.indexOf(me), shown = all.length > 14 ? all.filter((_, i) => i < 5 || Math.abs(i - at) < 4) : all, jump = (a: (typeof all)[0], i: number) => { const gone = i ? all.indexOf(a) - all.indexOf(shown[i - 1]) - 1 : 0; return gone ? [el("li", `${gone} more`, "gone")] : [] }
+    box.replaceChildren(...shown.flatMap((a, i) => { const li = el("li", "", a === me ? "me" : a.rule ? "built" : ""), bar = el("i"); bar.style.setProperty("--v", String((a.v ?? 0) / most)); li.append(el("span", a.rule ? "" : a.v === undefined ? "–" : String(place[sent.indexOf(a)])), el("b", a.name), bar, el("em", a.v === undefined ? doing || "?" : a.v.toFixed(1))); return [...jump(a, i), li] }))
   }
-  const laddered = [...document.querySelectorAll<HTMLInputElement>("[name=ladder]")]
-  laddered.forEach((x) => x.addEventListener("change", () => { mine = x.value as Side; ladder() }))
   // Phones do not know this kind of file and would not let you choose it
   if (matchMedia("(pointer: coarse)").matches) $("file").removeAttribute("accept")
-  $("example").addEventListener("click", async () => { try { open(new File([await get("models/prey/solitary/model.onnx")], "example-birds.onnx")) } catch (e) { problem((e as Error).message) } })
-  $("copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("commands").textContent!.trim()); says("copy", "Copied") } catch { says("copy", "Select it and copy it") } setTimeout(() => says("copy", "Copy"), 1800) })
+  $("example").addEventListener("click", async () => { try { await open(new File([await get("models/prey/solitary/model.onnx")], "example-birds.onnx")) } catch (e) { problem((e as Error).message) } })
+  document.querySelectorAll<HTMLButtonElement>(".copy").forEach((b) => b.addEventListener("click", async () => {
+    const text = b.closest(".code")!.querySelector("div:not(.off) > pre")!.textContent!.trim()
+    try { await navigator.clipboard.writeText(text); says(b, "Copied") } catch { says(b, "Select it and copy it") }
+    setTimeout(() => says(b, "Copy"), 1800)
+  }))
+  // From now on this one is yours, on every page of the lab
+  function mine_(side: Side, me: Chosen) { halt?.(new Error("Not scored yet")); own[side] = me; list(side) }
   async function open(file: File) {
     let first = ""
     if (file.size > LIMITS.bytes) { problem(`${file.name} is larger than ${LIMITS.bytes / 1e6} MB`); return }
     const bytes = await file.arrayBuffer().catch(() => undefined)
     if (!bytes) { problem(`${file.name} could not be read. Is it a folder?`); return }
+    problem("")
     // The number of inputs tells which side it plays
-    for (const side of SIDES) try {
-      const model = new Model(bytes)
-      own[side] = { id: MINE, name: file.name.replace(/\.onnx$/, ""), pilot: flier(model, side), flyer: { file: bytes } }
-      halt?.(new Error("Not scored yet"))
-      $("own-card").style.setProperty("--done", "0")
-      mine = card_ = side
-      list(side)
-      await use(side, MINE)
-      $("own-card").hidden = false
-      $("drop").classList.add("small")
-      $("own-against").replaceChildren()
-      says("own-name", file.name)
-      says("own-kind", `Plays a ${side === "prey" ? "bird" : "falcon"}. ${model.numbers.toLocaleString("en")} weights. The file works.`)
-      says("own-result", "Not scored yet")
-      says("drop-title", "Choose another file")
-      ladder()
-      return
-    } catch (e) { const m = (e as Error).message; first = first && /sees \d+ numbers/.test(m) ? first : m }
+    let side: Side | undefined
+    for (const s of SIDES) try { flier(new Model(bytes), s); side = s; break } catch (e) { const m = (e as Error).message; first = first && /sees \d+ numbers/.test(m) ? first : m }
+    if (side) { try { await (await train())?.open(side, file.name.replace(/\.onnx$/i, ""), bytes) } catch (e) { problem((e as Error).message) } return }
     problem(`${file.name}: ${first}. Birds take ${PREY_OBS} numbers and give 2, falcons take ${PREDATOR_OBS} and give 3.`)
   }
 
@@ -108,12 +103,9 @@ async function lab(board: Board, live: boolean) {
     ["predatorSpeed", "Falcon speed", 0.6, 2, 0.02, ""], ["diveSpeed", "Dive speed", 1, 3, 0.1, ""], ["diveWait", "Wait between dives", 0.5, 5, 0.1, " s"], ["reach", "Reach of its claws", 0.02, 0.2, 0.005, ""], ["shelter", "Protection of a group", 0, 1.5, 0.05, ""],
   ]
   const sliders = LOOKS.map(([key, label, min, max, step, unit]) => {
-    const row = el("label"), value = el("output"), input = document.createElement("input")
-    Object.assign(input, { type: "range", min, max, step })
-    input.addEventListener("input", () => { rules[key] = +input.value; show(); redo = true })
-    row.append(el("span", label), value, input)
-    $("rules").append(row)
-    return () => { input.value = String(rules[key]); input.style.setProperty("--fill", `${((rules[key] - min) / (max - min)) * 100}%`); value.textContent = +rules[key].toFixed(3) + unit; row.classList.toggle("changed", rules[key] !== OFFICIAL[key]) }
+    const d = dial(label, [min, max, step], { get: () => rules[key], set(v) { rules[key] = v; show(); redo = true }, usual: () => OFFICIAL[key], text: (v) => +v.toFixed(3) + unit })
+    $("rules").append(d.row)
+    return d.show
   })
   const world = $<HTMLSelectElement>("world")
   for (const [name, w] of Object.entries(WORLDS)) { const o = new Option(name, name); o.dataset.by = w.about; world.append(o) }
@@ -134,33 +126,39 @@ async function lab(board: Board, live: boolean) {
   world.addEventListener("change", () => { if (world.value) Object.assign(rules, WORLDS[world.value].rules); show(); restart() })
 
   // ---- One match. Every moment is kept, so that you can go back and look again
-  type Shot = { pos: Float32Array; vel: Float32Array; falcon: Arena["falcon"]; time: number; caught: number[] }
+  type Shot = { pos: Float32Array; vel: Float32Array; falcon: Arena["falcon"]; time: number; caught: number[]; rules?: Rules; shapes?: Film["about"]["shapes"] } // a film may be from another world in every picture
   type Catch = { step: number; t: number; i: number; x: number; y: number; age: number }
-  const KEEP = 3600, tape: Shot[] = [], catches: Catch[] = [], dives: { step: number; t: number; n: number }[] = [], looks: { t: number; tight: number; alike: number }[] = []
+  const KEEP = 3600
+  let tape: Shot[] = [], catches: Catch[] = [], dives: { step: number; t: number; n: number }[] = [], looks: { t: number; tight: number; alike: number }[] = []
   let first = 0, at = 0, scene = arena, ghost = arena, spare = arena // the live match is arena; ghost shows an earlier moment, spare answers questions about others
   let chosen = 0, follow: Side = "prey", until = -1, old: ArrayLike<number> = [], before = { ...arena.falcon }, lost = new Set<number>()
+  let reel: Shown | undefined, coming: Shown | undefined, frame_ = 0, scenes: number[] = [], looping = false // a film from the training, and where its pieces begin
   const end = () => first + tape.length - 1, shot = (step: number) => tape[step - first]
-  const record = (caught: number[]) => { tape.push({ pos: Float32Array.from(arena.pos), vel: Float32Array.from(arena.vel), falcon: { ...arena.falcon }, time: arena.time, caught }); if (tape.length > KEEP) { tape.shift(); first++ } }
-  function load(a: Arena, step: number) { const s = shot(step); a.pos.set(s.pos); a.vel.set(s.vel); Object.assign(a.falcon, s.falcon); a.time = s.time; (a as unknown as { look(): void }).look(); return a }
+  const begins = () => scenes.filter((s) => s <= at).at(-1) ?? first, record = (caught: number[], more?: Partial<Shot>) => { tape.push({ ...more, pos: Float32Array.from(arena.pos), vel: Float32Array.from(arena.vel), falcon: { ...arena.falcon }, time: arena.time, caught }); if (tape.length > KEEP) { tape.shift(); first++ } }
+  function load(a: Arena, step: number) { const s = shot(step); a.pos.set(s.pos); a.vel.set(s.vel); Object.assign(a.falcon, s.falcon); a.time = s.time; if (s.rules) a.rules = s.rules; (a as unknown as { look(): void }).look(); return a }
   function seek(step: number) {
     at = clamp(step, first, end())
     scene = at === end() ? arena : load(ghost, at)
-    const p = shot(Math.max(first, at - 1))
+    const now = shot(at), p = scenes.includes(at) ? now : shot(Math.max(first, at - 1))
     old = p.pos
-    before = p.falcon
-    lost = new Set(shot(at).caught)
+    before = Math.hypot(p.falcon.x - now.falcon.x, p.falcon.y - now.falcon.y) > 0.3 ? now.falcon : p.falcon
+    if (now.rules) Object.assign(rules, now.rules)
+    lost = new Set(now.caught)
     for (const i of lost) keen.delete(i)
   }
   let round = 0, redo = false
   function restart() {
-    redo = false
+    redo = looping = false
+    scenes = []; reel = coming = undefined
     arena = new Arena(rules, seed); ghost = new Arena(rules, seed); spare = new Arena(rules, seed)
-    owed = first = tape.length = catches.length = dives.length = looks.length = 0
+    tape = []; catches = []; dives = []; looks = []
+    owed = first = 0
     until = -1
     if (chosen >= arena.n) chosen = 0
     record([])
     seek(0)
     forget()
+    if (away) { round++; think(); stale = true; return }
     const q = new URLSearchParams()
     for (const s of SIDES) if (sides[s].id !== MINE) q.set(s, sides[s].id)
     if (world.value && world.value !== "Official") q.set("world", world.value)
@@ -173,7 +171,10 @@ async function lab(board: Board, live: boolean) {
     if (!testing) { $("chart-test").hidden = true; says("measured", "Whole one-minute matches, played in the background.") }
   }
   function advance() {
-    if (at < end()) { seek(at + 1); if (at === until) { until = -1; play(false); says("moment", "The moment before the catch. Look at what its head was busy with.") } return }
+    if (looping && at === end() && !coming) seek(begins())
+    else if (reel && at === end()) { roll(); return }
+    else if (at < end()) { seek(at + 1); if (at === until) { until = -1; play(false); says("moment", "The moment before the catch. Look at what its head was busy with.") } return }
+    if (reel) return
     const had = arena.dives, caught = arena.step(sides.prey.pilot.act(arena.preyObs, arena.n), sides.predator.pilot.act(arena.predatorObs, 1)), step = end() + 1, t = arena.time
     if (arena.dives > had) dives.push({ step, t, n: 0 })
     if (caught.length && dives.length && arena.falcon.wait > rules.diveWait - 0.45) dives.at(-1)!.n += caught.length
@@ -182,7 +183,33 @@ async function lab(board: Board, live: boolean) {
     if (step % 10 === 0) { const s = shape(arena); looks.push({ t, tight: s.tight, alike: Math.max(0, s.alignment) }) }
     seek(step)
   }
-  const go = (step: number) => { play(false); until = -1; says("moment", ""); seek(step); think(); stale = true }
+  // The next picture of the film. When a piece is over and there is no other yet, it is seen again
+  function roll() {
+    let cut = false
+    if (frame_ >= reel!.film.about.frames) {
+      if (!coming) { looping = true; seek(begins()); return }
+      reel = coming; coming = undefined; frame_ = 0; cut = true; looping = false
+      if (SIDES.some((s) => sides[s] !== reel!.who[s])) { sides = { ...reel.who }; recast(false) }
+    }
+    const { film } = reel!, { about } = film, p = picture(film, frame_++), n = about.birds, was = arena, here = tape.length ? end() + 1 : 0, now: Rules = { ...about.rules, width: p.size[0], height: p.size[1] }, jumped: number[] = []
+    if (arena.n !== n) { arena = new Arena(now, 1); ghost = new Arena(now, 1); spare = new Arena(now, 1); arena.time = was.time; if (chosen >= n) chosen = 0; tape = []; catches = []; dives = []; scenes = []; first = 0; at = 0; cut = true }
+    const from = arena.pos.slice(), dived = arena.falcon.dive > 0, step = tape.length ? here : 0
+    arena.rules = now
+    arena.move(p.birds, p.falcon)
+    arena.time += STEP
+    if (cut || !tape.length) { scenes.push(step); scenes = scenes.filter((s) => s >= first); forget() }
+    else {
+      if (!dived && arena.falcon.dive > 0) dives.push({ step, t: arena.time, n: 0 })
+      const since = begins()
+      for (let i = 0; i < n; i++) {
+        if (p.caught[i] > 0) { catches.push({ step, t: arena.time, i, x: from[i * 2], y: from[i * 2 + 1], age: (step - since) * STEP }); if (dives.length) dives.at(-1)!.n++ }
+        if (p.caught[i] > 0 || Math.hypot(arena.pos[i * 2] - from[i * 2], arena.pos[i * 2 + 1] - from[i * 2 + 1]) > 0.3) jumped.push(i)
+      }
+    }
+    record(jumped, { rules: now, shapes: about.shapes })
+    seek(end())
+  }
+  const go = (step: number) => { looping = false; play(false); until = -1; says("moment", ""); seek(step); think(); stale = true }
 
   // ---- Inside one head. Every answer comes from asking the model again with something hidden or moved
   let read = { say: [0, 0, 0], who: [] as { i: number; share: number }[] }
@@ -195,7 +222,9 @@ async function lab(board: Board, live: boolean) {
   const keen = new Map<number, number>()
   let view: [number, number, number] | undefined
   function think() {
-    const side = follow, { pilot } = sides[side], w = width(side), obs = sees(scene, side, chosen).slice(), parts = PARTS[side]
+    const side = follow, { pilot } = sides[side]
+    if (sides[side] === NONE) { read = { say: [0, 0, 0], who: [] }; story.clear(); keen.clear(); from_ = at; more = false; return }
+    const w = width(side), obs = sees(scene, side, chosen).slice(), parts = PARTS[side]
     const others = Array.from(side === "prey" ? scene.near.subarray(chosen * NEAR, (chosen + 1) * NEAR) : scene.watched), slot = side === "prey" ? 4 : FACTS, from = side === "prey" ? 10 : OWN
     const all = new Float32Array((1 + others.length) * w)
     for (let k = 0; k <= others.length; k++) all.set(obs, k * w)
@@ -206,7 +235,7 @@ async function lab(board: Board, live: boolean) {
     for (const [i, v] of keen) if (lost.has(i) || v < 0.005) keen.delete(i); else keen.set(i, v * (1 - fresh))
     for (const x of read.who) if (x.i >= 0 && !lost.has(x.i)) keen.set(x.i, (keen.get(x.i) ?? 0) + x.share * fresh)
     // The last six seconds of the same animal: how much each part of what it saw changed its decision
-    const born = side === "prey" ? Math.max(first, ...catches.filter((x) => x.i === chosen && x.step <= at).map((x) => x.step)) : first
+    const born = side === "prey" ? Math.max(begins(), ...catches.filter((x) => x.i === chosen && x.step <= at).map((x) => x.step)) : begins()
     const need: number[] = [], most = side === "prey" ? 12 : 5 // a little at a time
     for (let s = at - (at % 2); s >= Math.max(born, at - SPAN); s -= 2) if (!story.has(s) && need.length < most) need.push(s)
     if (need.length) {
@@ -222,7 +251,10 @@ async function lab(board: Board, live: boolean) {
   let from_ = 0, more = false
   // The next two seconds, flown by a worker: as it is, and as it would be if the followed one were blind to something
   let told: Told | undefined, seer: Worker | undefined, busy = 0, resting = 0, painting = false, calm = 0
-  function recast() {
+  const cast = () => { owing = false; casted = performance.now(); seer!.postMessage({ cast: { prey: sides.prey.flyer, predator: sides.predator.flyer } }) }
+  let owing = false, casted = 0
+  function recast(anew = true) {
+    if (!anew) { cast(); told = undefined; return }
     seer?.terminate()
     seer = new Worker(new URL("./lab-worker.ts", import.meta.url), { type: "module" })
     seer.onmessage = ({ data }: MessageEvent<Told & Painted & { error?: string }>) => {
@@ -233,15 +265,18 @@ async function lab(board: Board, live: boolean) {
       if (data.futures && data.side === follow && data.who === (follow === "prey" ? chosen : 0)) { told = data; calm = 0; tellFuture() }
       if (data.kind && paint.value === "drive") { kind = data.kind; calm = 0; tellDrive() }
     }
-    seer.postMessage({ cast: { prey: sides.prey.flyer, predator: sides.predator.flyer } })
+    cast()
     busy = resting = 0
     painting = false
     told = undefined
   }
   const targets = () => [...keen].map(([i, share]) => ({ i, share })).filter((x) => x.share > 0.03).sort((a, b) => b.share - a.share).slice(0, 3)
+  // Only the code of the visitor knows the physics of a world of their own, and models that are nowhere else
+  const foretold = () => !reel?.film.about.own && SIDES.every((s) => sides[s] !== NONE)
   function foresee() {
     const s = shot(at), now = { round, rules: { ...rules }, pos: s.pos, vel: s.vel, falcon: s.falcon }
-    if (paint.value === "drive" && !painting) { painting = true; seer!.postMessage({ paint: now satisfies Moment }) }
+    if (paint.value === "drive" && !painting && sides.prey !== NONE) { painting = true; seer!.postMessage({ paint: now satisfies Moment }) }
+    if (!foretold()) return !painting && !running
     // While the match stands still, the answer for this moment stays true
     if (busy || (running ? performance.now() < resting : told?.step === at)) return !running && told?.step === at
     busy = performance.now()
@@ -253,8 +288,8 @@ async function lab(board: Board, live: boolean) {
   const paint = { value: "drive" }
   let kind: Uint8Array = new Uint8Array(0)
   function drivers() {
-    if (paint.value === "drive") return // the worker answers this one
     const n = scene.n
+    if (paint.value === "drive") { if (sides.prey === NONE) { kind = new Uint8Array(0); tell([]) } return } // the worker answers this one
     kind = new Uint8Array(n)
     if (paint.value === "shelter") { for (let i = 0; i < n; i++) kind[i] = scene.crowd[i] >= 3 ? 2 : 0; tell([["blue", "3 or more close neighbours", kind.filter((k) => k === 2).length / n], ["ink", "Fewer: easier to catch", kind.filter((k) => !k).length / n]]); return }
     if (paint.value === "none") { tell([]); return }
@@ -272,25 +307,22 @@ async function lab(board: Board, live: boolean) {
 
   // ---- Drawing
   const sky = $<HTMLCanvasElement>("arena"), layer = (id: string) => $<HTMLInputElement>(id).checked
-  let zoom = 1, left = 0, top = 0
-  function drawSky(part: number) {
+  const eye = camera(sky, $("sky-tools"), () => (calm = 0))
+  function drawSky(part: number, dt: number) {
     const { g, w, h } = sheet(sky, 1), { width: W, height: H } = rules, { pos, vel, n, falcon: f } = scene
-    zoom = Math.min((w - 30) / (2 * W), (h - 24) / (2 * H)); left = (w + 26) / 2; top = (h - 20) / 2
-    const X = (x: number) => left + x * zoom, Y = (y: number) => top - y * zoom, spot = (i: number): [number, number] => (lost.has(i) ? [X(pos[i * 2]), Y(pos[i * 2 + 1])] : [X(old[i * 2] + (pos[i * 2] - old[i * 2]) * part), Y(old[i * 2 + 1] + (pos[i * 2 + 1] - old[i * 2 + 1]) * part)])
-    const l = X(-W), rr = X(W), t = Y(H), b = Y(-H)
-    g.lineWidth = 1; g.strokeStyle = C.line
-    for (const [by, a] of [[0.1, 0.28], [0.5, 0.75]]) { g.globalAlpha = a; g.beginPath(); for (let k = Math.ceil(-W / by); k * by <= W; k++) { const x = Math.round(X(k * by)) + 0.5; g.moveTo(x, t); g.lineTo(x, b) } for (let k = Math.ceil(-H / by); k * by <= H; k++) { const y = Math.round(Y(k * by)) + 0.5; g.moveTo(l, y); g.lineTo(rr, y) } g.stroke() }
-    g.globalAlpha = 1; g.strokeStyle = C.soft; g.strokeRect(Math.round(l) + 0.5, Math.round(t) + 0.5, Math.round(rr - l), Math.round(b - t))
-    for (let k = Math.ceil(-W); k <= W; k++) write(g, String(k), X(k), b + 16, "center", C.soft, 13)
-    for (let k = Math.ceil(-H); k <= H; k++) write(g, String(k), l - 7, Y(k) + 4, "right", C.soft, 13)
-    const fx = X(before.x + (f.x - before.x) * part), fy = Y(before.y + (f.y - before.y) * part)
+    const place = (i: number): [number, number] => (lost.has(i) ? [pos[i * 2], pos[i * 2 + 1]] : [old[i * 2] + (pos[i * 2] - old[i * 2]) * part, old[i * 2 + 1] + (pos[i * 2 + 1] - old[i * 2 + 1]) * part]), fal: [number, number] = [before.x + (f.x - before.x) * part, before.y + (f.y - before.y) * part]
+    const look_ = eye.aim(w, h, W, H, dt, follow === "prey" ? place(chosen) : fal), { u: zoom, X, Y } = look_, spot = (i: number): [number, number] => { const [x, y] = place(i); return [X(x), Y(y)] }, [fx, fy] = [X(fal[0]), Y(fal[1])]
+    eye.ground(g, look_, W, H)
+    // What else is in this world
+    g.strokeStyle = C.soft; g.lineWidth = 2; g.fillStyle = C.rule
+    for (const [kind, ...v] of shot(at)?.shapes ?? []) { const p = v.map(Number); g.beginPath(); if (kind === "circle") { g.arc(X(p[0]), Y(p[1]), Math.max(1, Math.abs(p[2]) * zoom), 0, 7); g.fill() } else { g.moveTo(X(p[0]), Y(p[1])); g.lineTo(X(p[2]), Y(p[3])) } g.stroke() }
     if (layer("heat")) { g.fillStyle = C.red; g.globalAlpha = 0.14; for (const m of catches) if (m.step <= at) { g.beginPath(); g.arc(X(m.x), Y(m.y), 0.09 * zoom, 0, 7); g.fill() } g.globalAlpha = 1 }
     if (layer("links")) { g.strokeStyle = C.soft; g.globalAlpha = 0.35; g.beginPath(); for (let i = 0; i < n; i++) for (let k = 0; k < NEAR; k++) { const j = scene.near[i * NEAR + k]; if (j < 0) break; g.moveTo(...spot(i)); g.lineTo(...spot(j)) } g.stroke(); g.globalAlpha = 1 }
-    if (layer("trails")) for (const [who, c, from] of [["falcon", C.red, first], ["bird", C.ink, from_]] as const) {
+    if (layer("trails")) for (const [who, c, from] of [["falcon", C.red, begins()], ["bird", C.ink, from_]] as const) {
       if (who === "bird" && follow !== "prey") continue
       g.strokeStyle = c; g.lineWidth = 2
       let last: [number, number] | undefined
-      for (let s = Math.max(from, at - 40); s <= at; s++) { const q = shot(s), p: [number, number] = s === at ? (who === "falcon" ? [fx, fy] : spot(chosen)) : who === "falcon" ? [X(q.falcon.x), Y(q.falcon.y)] : [X(q.pos[chosen * 2]), Y(q.pos[chosen * 2 + 1])]; if (last) { g.globalAlpha = (1 - (at - s) / 40) * 0.7; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke() } last = p }
+      for (let s = Math.max(from, at - 40); s <= at; s++) { const q = shot(s), p: [number, number] = s === at ? (who === "falcon" ? [fx, fy] : spot(chosen)) : who === "falcon" ? [X(q.falcon.x), Y(q.falcon.y)] : [X(q.pos[chosen * 2]), Y(q.pos[chosen * 2 + 1])]; if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.35 * zoom) { g.globalAlpha = (1 - (at - s) / 40) * 0.7; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke() } last = p }
       g.globalAlpha = 1
     }
     const [cx, cy] = follow === "prey" ? spot(chosen) : [fx, fy]
@@ -303,8 +335,10 @@ async function lab(board: Board, live: boolean) {
     ;[C.ink, C.red, C.blue].forEach((c, k) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n; i++) if ((kind[i] ?? 0) === k) dart(g, ...spot(i), way(i), size); g.fill() })
     g.fillStyle = C.red; g.strokeStyle = C.sheet; g.lineWidth = 3; g.beginPath(); dart(g, fx, fy, Math.atan2(f.vy, f.vx), size * (f.dive > 0 ? 2.7 : 2.3)); g.stroke(); g.fill()
     g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, size * (follow === "prey" ? 2 : 3), 0, 7); g.stroke()
-    // The birds the falcon is after, first to third
-    if (follow === "predator") targets().forEach((o, k) => { const [x, y] = spot(o.i); g.lineWidth = 2; g.beginPath(); g.arc(x, y, size * 1.7, 0, 7); g.stroke(); badge(g, x + size * 2.4, y - size * 2.4, k + 1, 9) })
+    // The birds the falcon is after, first to third. At an edge of the picture the number goes to the other side
+    const off = size * 2.4, right = Math.min(X(W), w - 2) - off - 10, top = Math.max(Y(H), 2) + off + 10
+    if (follow === "predator") targets().forEach((o, k) => { const [x, y] = spot(o.i); g.lineWidth = 2; g.beginPath(); g.arc(x, y, size * 1.7, 0, 7); g.stroke(); badge(g, x > right ? x - off : x + off, y < top ? y + off : y - off, k + 1, 9) })
+    g.restore()
   }
   const badge = (g: CanvasRenderingContext2D, x: number, y: number, n: number, s: number) => { g.fillStyle = C.ink; g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); write(g, String(n), x, y + s * 0.42, "center", C.sheet, s * 1.3, 700) }
   const time = (k: number) => `${(k * STEP).toFixed(1)} s`
@@ -315,7 +349,7 @@ async function lab(board: Board, live: boolean) {
   function tellFuture() {
     const side = follow, t = told, ways = WAYS[side], box = $("futures")
     if (box.dataset.side !== side) { box.dataset.side = side; box.replaceChildren(...ways.map(([name], k) => { const li = el("li", "", side === "prey" ? ["ink", "red dashed", "blue dashed"][k] : ["red", "ink dashed"][k]); const b = el("b", "–"); b.dataset.fits = side === "prey" ? "caught in 1.8 s\nno difference" : "catches 8 birds\ncatches nothing"; li.append(el("span", name), b); return li })) }
-    if (!t) return
+    if (!t) { [...box.children].forEach((li) => { const b = li.querySelector("b")!; says(b, "–"); b.classList.remove("bad") }); return }
     const [now, ...rest] = t.futures, end_ = (f: typeof now) => f.path.at(-1)!, birds = (n: number) => (n ? `catches ${n} bird${n > 1 ? "s" : ""}` : "catches nothing")
     const outcome = (f: typeof now) => (side === "predator" ? birds(f.catches.length) : f.caught ? `caught in ${time(f.caught)}` : "gets away")
     ;[now, ...rest].forEach((f, k) => {
@@ -350,6 +384,7 @@ async function lab(board: Board, live: boolean) {
           if (!f.caught) { g.fillStyle = c; g.beginPath(); dart(g, X(last[0]), Y(last[1]), Math.atan2(last[1] - prev[1], last[0] - prev[0]), size * 0.8); g.fill() }
         }
       }
+      if (!foretold()) { const all = reel?.film.about.own ? ["This world has its own physics:", "only your code knows what comes next"] : ["Only your code knows", "how the other side flies"]; g.fillStyle = C.sheet; g.globalAlpha = 0.85; g.fillRect(0, h - 40, w, 40); g.globalAlpha = 1; all.forEach((s, k) => write(g, s, w / 2, h - 23 + k * 16, "center", C.ink, 13, 600)) }
       const f = scene.falcon
       g.strokeStyle = C.sheet; g.lineWidth = 3; g.fillStyle = C.red; g.beginPath(); dart(g, X(fal[0]), Y(fal[1]), Math.atan2(f.vy, f.vx), size * 2.1); g.stroke(); g.fill()
       if (side === "prey") { g.fillStyle = C.ink; g.beginPath(); dart(g, X(mine[0]), Y(mine[1]), Math.atan2(scene.vel[chosen * 2 + 1], scene.vel[chosen * 2]), size * 1.5); g.stroke(); g.fill() }
@@ -382,6 +417,7 @@ async function lab(board: Board, live: boolean) {
     // Two lines, whatever there is to say, so that what is below stays where it is
     const pace = b > 0.3 ? "speeding up" : b < -0.3 ? "slowing down" : "", because = why && (Math.abs(a) >= 0.12 || pace) ? why : "", more = [pace, because && `mostly ${because}`].filter(Boolean).join(", ")
     const [first_, second] = follow === "prey" ? [turn, more] : f.dive > 0 ? ["Diving now", ""] : f.wait > 0.05 ? ["Following bird 1", `It can dive again in ${f.wait.toFixed(1)} s`] : ["Ready to dive", `${Math.round(d * 100)}% sure`]
+    if (sides[follow] === NONE) { says("says", "Only your code knows"); says("says-why", "what this one thinks."); return }
     says("says", first_); says("says-why", second && second[0].toUpperCase() + second.slice(1))
   }
   // Birds: a tug of war between left and right. The falcon: which birds it is after
@@ -401,7 +437,11 @@ async function lab(board: Board, live: boolean) {
   }
   const usual = () => (world.value === "Official" ? board.prey.find((e) => e.id === sides.prey.id)?.everyone[sides.predator.id] : undefined), secs = (v: number) => `${Math.round(v)} s`
   function drawCharts() {
-    const now = scene.time, till = catches.filter((c) => c.step <= at), span: [number, number] = [Math.max(0, now - 60), Math.max(60, now)]
+    const now = scene.time, till = catches.filter((c) => c.step <= at)
+    says("clock", `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, "0")}`)
+    says("caught", String(till.length))
+    if (away) return // the training has charts of its own
+    const span: [number, number] = [Math.max(0, now - 60), Math.max(60, now)]
     { // caught a minute, over the last minute
       const often = usual(), all: [number, number][] = []
       let a = 0, b = 0
@@ -428,8 +468,6 @@ async function lab(board: Board, live: boolean) {
     }
     const seen = looks.filter((l) => l.t <= now && l.t >= span[0])
     rows("flocking", [{ name: "In tight groups", hue: "ink" }, { name: "Same direction", hue: "ink" }]).forEach(({ c, v }, k) => spark(c, v, seen.map((l) => [l.t, k ? l.alike : l.tight]), span, 1, () => C.ink, (x) => `${Math.round(x * 100)}%`))
-    says("clock", `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, "0")}`)
-    says("caught", String(till.length))
   }
   // The whole match on one line. Each bar is a dive, as tall as what it caught
   const slide = $<HTMLInputElement>("time")
@@ -446,13 +484,13 @@ async function lab(board: Board, live: boolean) {
       for (const d of dives) if (d.step >= first) { const t = d.n ? 5 + (d.n / most) * (b - 8) : 4; g.globalAlpha = d.step <= at ? 1 : 0.4; g.fillStyle = d.n ? C.red : C.mute; g.fillRect(X(d.step) - wide / 2, b - t, wide, t) }
       g.globalAlpha = 1; g.fillStyle = C.ink; g.fillRect(X(at) - 1, 0, 2, b + 3); g.beginPath(); g.arc(X(at), 4, 4, 0, 7); g.fill()
     })
-    const late = at < end()
+    const late = at < end() && !looping
     $("live").hidden = !late
     sky.classList.toggle("past", late)
   }
   slide.addEventListener("pointerdown", () => (held = true))
   for (const k of ["pointerup", "pointercancel", "change"]) slide.addEventListener(k, () => (held = false))
-  slide.addEventListener("input", () => go(+slide.value))
+  slide.addEventListener("input", () => { go(+slide.value); still() })
   $("live").addEventListener("click", () => { go(end()); play(true) })
   // Back to just before a catch, inside the head of the bird that was caught
   $("last-catch").addEventListener("click", () => {
@@ -473,7 +511,8 @@ async function lab(board: Board, live: boolean) {
     const dt = Math.min(0.1, (now - last) / 1000)
     last = now
     if (!document.hidden && !$("view-models").hidden) compare.animate(now)
-    if (document.hidden || $("view-match").hidden) return
+    if (document.hidden || (!away && $("view-match").hidden)) return
+    if (owing && now - casted > 2500) cast()
     if (running) {
       owed += (dt * (until > 0 ? Math.min(0.5, speed) : speed)) / STEP
       const t = performance.now()
@@ -486,29 +525,71 @@ async function lab(board: Board, live: boolean) {
     stale = more
     // Nothing moves for a while: nothing to draw
     if (calm++ > 90) return
-    drawSky(running ? Math.min(1, owed) : 1)
+    drawSky(running ? Math.min(1, owed) : 1, dt)
     drawFuture(running ? Math.min(1, owed) : 1)
   }
 
   // ---- Controls
-  const pause = $("pause"), play = (on: boolean) => { if (running !== on) stale = true; running = on; if (!on) owed = 0; pause.querySelector("use")!.setAttribute("href", `/icons.svg#${on ? "pause" : "play"}`); pause.setAttribute("aria-label", on ? "Pause" : "Play") }
-  pause.addEventListener("click", () => { says("moment", ""); play(!running) })
-  $("one").addEventListener("click", () => { play(false); until = -1; says("moment", ""); advance(); stale = true })
-  $("again").addEventListener("click", () => { seed++; restart(); play(true) })
+  const pause = $("pause"), anew = $<HTMLButtonElement>("again"), ANEW = anew.title, play = (on: boolean) => { if (running !== on) stale = true; running = on; if (!on) owed = 0; pause.querySelector("use")!.setAttribute("href", `/icons.svg#${on ? "pause" : "play"}`); pause.setAttribute("aria-label", on ? "Pause" : "Play") }
+  // Next to a training, these buttons only hold what is watched. Whoever presses them should know
+  const STILL = "The match stands still. The training goes on.", still = () => says("moment", away && learns && !running ? STILL : ""), step = () => { looping = false; play(false); until = -1; still(); advance(); stale = true }
+  let learns = false
+  pause.addEventListener("click", () => { play(!running); still() })
+  $("one").addEventListener("click", step)
+  anew.addEventListener("click", () => { seed++; restart(); play(true) })
   document.querySelectorAll<HTMLInputElement>("[name=paint]").forEach((x) => { if (x.checked) paint.value = x.value; x.addEventListener("change", () => { paint.value = x.value; legend = ""; stale = true }) })
   document.querySelectorAll<HTMLInputElement>("[name=speed]").forEach((x) => { if (x.checked) speed = +x.value; x.addEventListener("change", () => (speed = +x.value)) })
-  addEventListener("keydown", (e) => { const t = e.target as HTMLElement; if ($("view-match").hidden || /^(INPUT|SELECT|BUTTON|A|SUMMARY)$/.test(t.tagName)) return; if (e.key === " ") { e.preventDefault(); play(!running) } else if (e.key === "ArrowLeft") go(at - 1); else if (e.key === "ArrowRight") { play(false); advance(); stale = true } })
+  addEventListener("keydown", (e) => { const t = e.target as HTMLElement; if (e.defaultPrevented || (away ? t !== document.body && t !== sky : $("view-match").hidden || /^(INPUT|SELECT|BUTTON|A|SUMMARY|TEXTAREA)$/.test(t.tagName))) return; if (e.key === " ") { e.preventDefault(); play(!running); still() } else if (e.key === "ArrowLeft") { go(at - 1); still() } else if (e.key === "ArrowRight") step() })
   const heads = [...document.querySelectorAll<HTMLInputElement>("[name=inside]")], look = (side: Side) => { follow = side; heads.forEach((r) => (r.checked = r.value === side)); forget(); tellFuture(); think(); stale = true }
   heads.forEach((r) => r.addEventListener("change", () => look(r.value as Side)))
   // The same without a mouse: up and down go from bird to bird
   sky.addEventListener("keydown", (e) => { const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!by) return; e.preventDefault(); chosen = (chosen + by + scene.n) % scene.n; until = -1; look("prey") })
   sky.addEventListener("click", (e) => {
-    const x = (e.offsetX - left) / zoom, y = (top - e.offsetY) / zoom, f = Math.hypot(scene.falcon.x - x, scene.falcon.y - y)
+    if (eye.dragged()) return
+    const [x, y] = eye.at(e.offsetX, e.offsetY), f = Math.hypot(scene.falcon.x - x, scene.falcon.y - y)
     let near = 1e9
     for (let i = 0; i < scene.n; i++) { const d = Math.hypot(scene.pos[i * 2] - x, scene.pos[i * 2 + 1] - y); if (d < near) { near = d; if (d < f) chosen = i } }
     until = -1
     look(f <= near ? "predator" : "prey")
   })
+  // The sky and the look inside a head also serve the training. They move there, and the match waits as it is until they come back
+  const stage = document.querySelector<HTMLElement>(".stage")!, inside = document.querySelector<HTMLElement>(".inside")!, bench = document.querySelector<HTMLElement>(".bench")!
+  function lend(on: boolean) {
+    if (on === !!away) return
+    if (on) {
+      const was = { seed, running, arena, ghost, spare, tape, catches, dives, looks, first, at, scene, chosen, follow, until, old, before, lost }, r = { ...rules }
+      away = { sides, stale: false, back() { ({ seed, running, arena, ghost, spare, tape, catches, dives, looks, first, at, scene, chosen, follow, until, old, before, lost } = was); Object.assign(rules, r); scenes = []; reel = coming = undefined; looping = false } }
+      Object.assign(rules, OFFICIAL)
+      sides = { prey: NONE, predator: NONE }
+      $("t-stage").append(stage); $("t-head").append(inside)
+      restart()
+    } else {
+      const { sides: s, stale: changed, back } = away!
+      back(); sides = s; away = undefined
+      bench.prepend(stage, inside)
+      heads.forEach((h) => (h.checked = h.value === follow))
+      anew.disabled = false; anew.title = ANEW
+      recast(); if (changed) restart(); else { round++; forget(); tellFuture(); think() }
+    }
+    eye.whole(); says("moment", ""); play(on || running); legend = ""; stale = true
+  }
+  const show_: Lab["stage"] = {
+    cast(who, side, film) {
+      if (!away) return
+      const again = follow
+      sides = { prey: who.prey ?? NONE, predator: who.predator ?? NONE }
+      Object.assign(rules, OFFICIAL)
+      recast()
+      if (film) { round++; forget(); tape = []; catches = []; dives = []; scenes = []; first = at = owed = 0; arena = new Arena({ ...film.film.about.rules }, 1); ghost = new Arena(arena.rules, 1); spare = new Arena(arena.rules, 1); reel = film; coming = undefined; frame_ = 0; looping = false; until = -1; if (chosen >= arena.n) chosen = 0; roll() } else { seed++; restart() }
+      anew.disabled = !!film; anew.title = film ? "Your code decides when its next game begins" : ANEW
+      look(sides[again] !== NONE && lookedAt === side ? again : side); lookedAt = side
+      says("moment", ""); play(true)
+    },
+    renew(side, who) { if (!away) return; if (reel) reel.who = { ...reel.who, [side]: who }; if (coming) coming.who = { ...coming.who, [side]: who }; sides[side] = who; owing = true },
+    next(film) { if (away && reel) coming = film },
+    learns(on) { if (on === learns) return; learns = on; if (away && !running && (on ? !$("moment").textContent : $("moment").textContent === STILL)) still() },
+  }
+  let lookedAt: Side | undefined
   for (const s of SIDES) menus[s].addEventListener("change", () => use(s, menus[s].value))
   const picker = $<HTMLInputElement>("file"), drop = $("drop")
   picker.addEventListener("change", () => { if (picker.files?.[0]) open(picker.files[0]); picker.value = "" })
@@ -531,73 +612,44 @@ async function lab(board: Board, live: boolean) {
     })
   }
   const seeds = Array.from({ length: board.seeds }, (_, i) => 1000 + i)
-  const buttons = [$<HTMLButtonElement>("measure"), $<HTMLButtonElement>("score-own")]
+  const button = $<HTMLButtonElement>("measure")
   let testing = false
   async function test(out: HTMLElement, run: (say: (n: number, of: number) => void) => Promise<string>) {
     testing = true
-    buttons.forEach((b) => (b.disabled = true))
+    button.disabled = true
     out.textContent = "Playing…"
     try { out.textContent = await run((n, of) => (out.textContent = `Playing… ${n} of ${of} matches`)) } catch (e) { out.textContent = (e as Error).message }
-    buttons.forEach((b) => (b.disabled = false))
+    button.disabled = false
     testing = false
   }
-  buttons[0].addEventListener("click", () => test($("measured"), async (say) => {
+  button.addEventListener("click", () => test($("measured"), async (say) => {
     $("chart-test").hidden = true
     const { prey, predator } = sides, often = usual(), r = await measure(seeds.map((seed) => ({ rules: { ...rules }, seed, seconds: board.seconds, prey: prey.flyer, predator: predator.flyer })), (n) => say(n, seeds.length)), c = r.map((x) => x.catches), m = mean(c)
     dots("chart-test", [...c.map((v, k) => ({ v, name: `Match ${k + 1}` })), { v: m, big: true, name: m.toFixed(1) }], () => C.red, often === undefined ? undefined : { v: often, name: `usual ${Math.round(often)}` })
     return `${predator.name} caught ${m.toFixed(1)} ${prey.name} birds a minute on average. Each grey dot is one match.`
   }))
-  buttons[1].addEventListener("click", () => test($("own-result"), async (say) => {
-    const side = card_, foe = side === "prey" ? "predator" : "prey", me = own[side]!, panel = await Promise.all(board.panel[side].map((id) => choose(foe, id)))
-    $("own-against").replaceChildren()
-    const tasks = panel.flatMap((p) => seeds.map((seed) => ({ rules: WORLDS.Official.rules, seed, seconds: board.seconds, [side]: me.flyer, [foe]: p.flyer }) as Omit<Task, "id">)), got = await measure(tasks, (n) => { say(n, tasks.length); $("own-card").style.setProperty("--done", String(n / tasks.length)) }, (h) => (halt = h)), score = mean(got.map((r) => r.catches))
-    $("own-card").style.setProperty("--done", "0")
+  // The matches of the leaderboard, from the practice starts
+  async function judge(me: Chosen, side: Side, tick: (n: number, of: number) => void) {
+    const foe = side === "prey" ? "predator" : "prey", panel = await Promise.all(board.panel[side].map((id) => choose(foe, id)))
+    const tasks = panel.flatMap((p) => seeds.map((seed) => ({ rules: WORLDS.Official.rules, seed, seconds: board.seconds, [side]: me.flyer, [foe]: p.flyer }) as Omit<Task, "id">)), got = await measure(tasks, (n) => tick(n, tasks.length), (h) => (halt = h)), score = mean(got.map((r) => r.catches))
     halt = undefined
     me.mark = score
-    const place = board[side].filter((e) => (side === "prey" ? e.score < +score.toFixed(1) : e.score > +score.toFixed(1))).length + 1, each = panel.map((p, k) => ({ name: p.name, v: mean(got.slice(k * seeds.length, (k + 1) * seeds.length).map((r) => r.catches)) })), most = Math.max(...each.map((x) => x.v))
-    ladder()
-    $("own-against").replaceChildren(...each.map((x) => { const li = el("li"), i = el("i"); i.style.setProperty("--v", String(x.v / most)); li.append(el("span", `${side === "prey" ? "Hunted by" : "Hunting"} ${x.name}`), i, el("em", x.v.toFixed(1))); return li }))
-    return `About ${Math.round(score)} birds a minute, around place ${place} of ${board[side].length + 1}. The judge uses other starting positions.`
-  }))
-  $("watch-own").addEventListener("click", async () => { await use(card_, MINE); look(card_); location.hash = "match" })
+    const per = seeds.map((_, s) => mean(panel.map((_, k) => got[k * seeds.length + s].catches))), mine = { score, error: Math.sqrt(per.reduce((a, v) => a + (v - score) ** 2, 0) / (per.length - 1) / per.length) }
+    const sent = [...board[side].filter((e) => !e.rule), mine].sort((a, b) => (side === "prey" ? a.score - b.score : b.score - a.score)), each = panel.map((p, k) => ({ name: p.name, v: mean(got.slice(k * seeds.length, (k + 1) * seeds.length).map((r) => r.catches)) }))
+    return { ...mine, each, place: places(sent)[sent.indexOf(mine)], of: sent.length }
+  }
+  const watch = async (side: Side) => { await use(side, MINE); look(side); location.hash = "match"; play(true) }
 
   // ---- The leaderboard
-  let shown: Side = "prey"
-  const all = SIDES.flatMap((s) => board[s].flatMap((e) => Object.values(e.worlds))), TICK = 50, END = Math.ceil(Math.max(...all) / TICK) * TICK, x = (v: number) => `${(v / END) * 100}%`
-  $("axis").replaceChildren(...Array.from({ length: END / TICK / 2 + 1 | 0 }, (_, k) => { const s = el("span", String(k * TICK * 2)); s.style.setProperty("--x", x(k * TICK * 2)); return s }))
-  function table() {
-    says("ranks-say", shown === "prey" ? "Birds want to be caught less: a low score is good." : "Falcons want to catch more: a high score is good.")
-    $("ranks").replaceChildren(...board[shown].map((e, k) => {
-      const row = el("tr"), who = el("td"), more = el("small"), score = el("td", "", "score"), where = el("td", "", "axis"), track = el("div", "", "track"), use = el("button", "Watch", "b") as HTMLButtonElement
-      const link = (text: string, href: string) => { const a = el("a", text) as HTMLAnchorElement; a.href = href; return a }
-      more.append(e.rule ? "Hand-written rule" : link(e.method, `https://github.com/${REPO}/blob/main/models/${shown}/${encodeURIComponent(e.id)}/method.md`), " · ", e.github ? link(e.author, `https://github.com/${encodeURIComponent(e.github)}`) : e.author)
-      if (e.link?.startsWith("https://")) more.append(" · ", link("Paper or code", e.link))
-      who.append(el("b", e.name), more); who.title = e.about ?? ""
-      score.append(el("b", e.score.toFixed(1)), ` ± ${e.error.toFixed(1)}`)
-      track.style.setProperty("--tick", x(TICK))
-      const put = (cls: string, v: number, title: string, w = 0) => { const i = el("i", "", cls); i.style.setProperty("--x", x(v)); if (w) i.style.setProperty("--w", x(w)); i.title = title; track.append(i) }
-      put("err", e.score, "", e.error * 2); put("fog", e.worlds.Fog, `Fog: ${e.worlds.Fog}`); put("shelter", e.worlds["No shelter"], `No shelter: ${e.worlds["No shelter"]}`); put("score", e.score, `Score: ${e.score} ± ${e.error}`)
-      where.append(track)
-      use.type = "button"; use.addEventListener("click", () => choosing(shown, e.id))
-      const last = el("td"); last.append(use)
-      const versus = el("button", "Compare", "b") as HTMLButtonElement
-      versus.type = "button"; versus.addEventListener("click", () => { const best = board[shown][k ? 0 : 1].id; compared(shown, e.id, best); location.hash = "models" })
-      last.append(versus)
-      row.append(el("td", String(k + 1)), who, score, where, el("td", `${nameOf(shown === "prey" ? "predator" : "prey", e.worst)} (${Math.round(e.against[e.worst])})`), last)
-      return row
-    }))
-  }
-  const choosing = async (side: Side, id: string) => { await use(side, id); look(side); location.hash = "match"; scrollTo(0, 0) }
-  document.querySelectorAll<HTMLInputElement>("[name=ranking]").forEach((r) => r.addEventListener("change", () => { shown = r.value as Side; table() }))
-  function pairs() {
-    const t = $("pairs"), most = Math.max(...board.prey.flatMap((p) => Object.values(p.everyone))), head = el("tr")
-    head.append(el("th", "Birds / Falcons"), ...board.predator.map((q) => { const h = el("th", q.name); h.setAttribute("scope", "col"); return h }))
-    t.replaceChildren(head, ...board.prey.map((p) => { const row = el("tr"), h = el("th", p.name); h.setAttribute("scope", "row"); row.append(h, ...board.predator.map((q) => { const cell = el("td"), v = p.everyone[q.id], b = el("button", v === undefined ? "–" : String(Math.round(v))) as HTMLButtonElement; b.type = "button"; b.style.setProperty("--v", String((v ?? 0) / most)); b.title = `Watch ${q.name} hunt ${p.name}: ${v ?? "–"} catches a minute`; b.addEventListener("click", async () => { await use("predator", q.id); await choosing("prey", p.id) }); cell.append(b); return cell })); return row }))
-  }
+  const choosing = async (side: Side, id: string, foe?: string) => { const o = side === "prey" ? "predator" : "prey"; if (foe) await use(o, foe); await use(side, id); look(side); location.hash = "match"; scrollTo(0, 0) }
+  const ranks = startBoard({
+    board, live, repo: REPO, files: live ? LIVE : new URL(HERE, location.href).href, about: (side, id) => RULES[side][id]?.about ?? "",
+    watch: choosing, compare(side, a, b) { compared(side, a, b); location.hash = "models" },
+  })
 
   // ---- Two models side by side
   const compare = startModels(async (side) => { const got = await fetch(`/bench/moments-${side}.bin`); if (!got.ok) throw new Error("The recorded moments could not be loaded"); return { flock: (await fetched("prey", "selfish")).flyer, moments: new Float32Array(await got.arrayBuffer()) } }, (side, id) => { const e = board[side].find((x) => x.id === id); return e && { score: e.score, fog: e.worlds.Fog, bare: e.worlds["No shelter"], habits: e.habits } })
-  const card = (side: Side, m: string, id: string) => { const mark = id === MINE ? own[side]?.mark : undefined; const k = board[side].findIndex((e) => e.id === id), e = board[side][k]; says(`${m}-score`, e ? e.score.toFixed(1) : mark?.toFixed(1) ?? "–"); says(`${m}-place`, e ? `place ${k + 1} of ${board[side].length}` : mark === undefined ? "not scored yet" : "your own file"); says(`${m}-about`, e ? (e.rule ? RULES[side][e.id].about : `${e.about ?? e.method}. ${e.method}.`) : "") }
+  const card = (side: Side, m: string, id: string) => { const mark = id === MINE ? own[side]?.mark : undefined; const e = board[side].find((e) => e.id === id); says(`${m}-score`, e ? e.score.toFixed(1) : mark?.toFixed(1) ?? "–"); says(`${m}-place`, e ? (e.place ? `place ${e.place} of ${board[side].filter((o) => !o.rule).length}` : "built in") : mark === undefined ? "not scored yet" : "your own file"); says(`${m}-about`, e ? (e.rule ? RULES[side][e.id].about : `${e.about ?? e.method}. ${e.method}.`) : "") }
   const two = [$<HTMLSelectElement>("model-a"), $<HTMLSelectElement>("model-b")], kinds = [...document.querySelectorAll<HTMLInputElement>("[name=compared]")], loaded = new Map<string, Known>()
   let kindOf: Side = "prey", ready = false, pairing = 0
   const fetched = async (side: Side, id: string) => { const key = `${side}/${id}`; if (id === MINE) return choose(side, id); if (!loaded.has(key)) loaded.set(key, await choose(side, id)); return loaded.get(key)! }
@@ -613,8 +665,20 @@ async function lab(board: Board, live: boolean) {
   const pairOf = (side: Side): [string, string] => (side === "prey" ? ["selfish", "Boids"] : ["champion", "Ambusher"])
   kinds.forEach((r) => r.addEventListener("change", () => compared(r.value as Side, ...pairOf(r.value as Side))))
   two.forEach((m) => m.addEventListener("change", () => compared(kindOf, two[0].value, two[1].value)))
-  $("compare-own").addEventListener("click", () => { compared(card_, MINE, board[card_][0].id); location.hash = "models" })
+  const versus = (side: Side) => { compared(side, MINE, board[side][0].id); location.hash = "models" }
 
+  // ---- Training, which is only loaded by those who want it
+  const link: Lab = {
+    known: () => SIDES.flatMap((s) => board[s].filter((e) => !e.rule).map((e) => `${s}/${e.id}`)),
+    nobody: NONE, stage: show_, get, choose, list: everybody, judge, standing, watch, compare: versus, stop: () => halt?.(new Error("Not scored yet")),
+    panel: (side) => board.panel[side].map((id) => ({ id, name: nameOf(side === "prey" ? "predator" : "prey", id) })),
+    read(side, bytes) { const model = new Model(bytes); return { pilot: flier(model, side), weights: model.numbers } },
+    async take(side, name, bytes, mark, trained) { const me: Chosen = { id: MINE, name, mark, pilot: flier(new Model(bytes), side), flyer: { file: bytes }, trained }; mine_(side, me); if (home()[side].id === MINE) await use(side, MINE); return me },
+  }
+  let gym: Promise<Gym | undefined> | undefined
+  const train = () => (gym ??= import("./lab-train").then((m) => m.startTrain(link)).catch((e) => { gym = undefined; problem((e as Error).message); return undefined }))
+
+  $("world-code").addEventListener("click", async () => { const numbers = Object.fromEntries(LOOKS.map(([k]) => [k, +rules[k].toFixed(3)])); location.hash = "yours"; try { await (await train())?.world(numbers) } catch (e) { problem((e as Error).message) } })
   const start = WORLDS[asked.get("world") ?? ""]
   if (start) Object.assign(rules, start.rules)
   show()
@@ -623,14 +687,11 @@ async function lab(board: Board, live: boolean) {
   recast()
   restart()
   look("prey")
-  table()
-  pairs()
-  ladder()
-  $("fresh").textContent = live ? "Live scores from GitHub" : "Scores saved with this page"
   // One thing at a time: the address says which
-  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const v = tabs.find((t) => t.hash === location.hash)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } stale = true; if (v === "models" && !ready) compared("prey", ...pairOf("prey")); repaint() }
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const code = /^#yours(:|$)/.test(location.hash), at = location.hash.split("?")[0], v = code ? "train" : tabs.find((t) => t.hash === at)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } lend(v === "train"); stale = true; if (v === "leaderboard") ranks.show(location.hash); if (v === "models" && !ready) compared("prey", ...pairOf("prey")); if (v === "train") { if (code && !gym) { $("t-easy").hidden = true; $("t-code").hidden = false } train().then((g) => { g?.turn(code || $<HTMLInputElement>("t-own").checked); g?.look() }) } repaint() }
   addEventListener("hashchange", () => { turn(); scrollTo(0, 0) })
   turn()
+  try { if (localStorage.getItem("flock-trained")) train() } catch { /* not allowed to remember */ }
   const redress = () => { colours(); repaint(); stale = true }
   new MutationObserver(redress).observe(document.documentElement, { attributeFilter: ["class"] })
   addEventListener("resize", redress)

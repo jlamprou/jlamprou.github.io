@@ -1,10 +1,11 @@
 ---
+import CodeBox from "../../../components/CodeBox.astro"
 import "@styles/global.css"
 import "@styles/lab.css"
 import BaseHead from "@components/BaseHead.astro"
 import Icon from "@components/Icon.astro"
 const repo = "https://github.com/jlamprou/flock-benchmark"
-const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leaderboard"], ["yours", "Your model"]]
+const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leaderboard"], ["train", "Train your own"]]
 ---
 
 <!doctype html>
@@ -36,18 +37,18 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
           <span id="official" class="official" data-fits={"Counts for the leaderboard\nNot for the leaderboard"}></span>
           <button id="back-official" class="b keeps" type="button" hidden>Back to official</button>
         </div>
-        <div id="world-panel" class="panel world" hidden><div id="rules" class="rules"></div></div>
+        <div id="world-panel" class="panel world" hidden><div id="rules" class="rules"></div><div class="as-code"><button id="world-code" class="as-link" type="button">Open as code</button><p class="note">These numbers as a world.py. There you can also change the physics itself, and train in it.</p></div></div>
 
         <div class="bench">
           <div class="stage panel">
             <div class="bar">
-              <button id="pause" class="b" type="button" aria-label="Pause"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pause"></use></svg></button>
-              <button id="one" class="b" type="button">Step</button>
-              <button id="again" class="b" type="button"><Icon name="loop" />New match</button>
+              <button id="pause" class="b" type="button" aria-label="Pause" title="Pause or go on. Or the space bar"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pause"></use></svg></button>
+              <button id="one" class="b" type="button" title="Hold it, and go one twentieth of a second further. Or the right arrow">Step</button>
+              <button id="again" class="b" type="button" title="The same two, from another start"><Icon name="loop" />New match</button>
               <fieldset class="switch"><legend class="sr">Speed</legend><label title="Quarter speed"><input type="radio" name="speed" value="0.25" />¼×</label><label title="Normal speed"><input type="radio" name="speed" value="1" checked />1×</label><label title="Twice as fast"><input type="radio" name="speed" value="2" />2×</label><label title="Four times as fast"><input type="radio" name="speed" value="4" />4×</label></fieldset>
               <span class="count"><b id="caught">0</b> caught in <span id="clock">0:00</span></span>
             </div>
-            <canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Choose an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas>
+            <div class="sky-box"><canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Choose an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas><div id="sky-tools" class="sky-tools" role="group" aria-label="The view"><button type="button" aria-label="Closer" title="Closer. Or Ctrl and the wheel, or two fingers"><i class="plus"></i></button><button type="button" aria-label="Further away" title="Further away"><i class="minus"></i></button><button type="button" aria-label="Stay with the one you look at" title="Stay with the one you look at" aria-pressed="false"><i class="wing"></i></button><button type="button" aria-label="The whole sky" title="The whole sky. Or a double click"><i class="whole"></i></button></div></div>
             <div class="past-bar">
               <button id="last-catch" class="b" type="button">Last catch</button>
               <div class="time"><canvas id="timeline" aria-hidden="true"></canvas><input id="time" type="range" step="1" aria-label="Moment of the match" /></div>
@@ -57,7 +58,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
             <div class="bar layers">
               <span class="soft">Colour birds by</span><fieldset class="switch"><legend class="sr">Colour birds by</legend><label><input type="radio" name="paint" value="drive" checked />What they react to</label><label><input type="radio" name="paint" value="shelter" />Protection</label><label><input type="radio" name="paint" value="none" />Nothing</label></fieldset>
               <span id="legend" class="legend-row"></span>
-              <span class="checks"><label class="toggle"><input type="checkbox" id="trails" checked />Trails</label><label class="toggle"><input type="checkbox" id="links" />Who sees whom</label><label class="toggle"><input type="checkbox" id="heat" />Where they were caught</label></span>
+              <span class="checks"><label><input type="checkbox" id="trails" checked /><svg viewBox="0 0 20 12" aria-hidden="true"><path class="hunt" d="M1 10C6 11 7 3 12 4s4 0 7-2"/></svg>Trails</label><label><input type="checkbox" id="links" /><svg viewBox="0 0 20 12" aria-hidden="true"><path class="see" d="M3 9 10 3l7 5M3 9l14-1"/><circle class="see full" cx="3" cy="9" r="1.7"/><circle class="see full" cx="10" cy="3" r="1.7"/><circle class="see full" cx="17" cy="8" r="1.7"/></svg>Who sees whom</label><label><input type="checkbox" id="heat" /><svg viewBox="0 0 20 12" aria-hidden="true"><path class="hunt" d="m2 2 4 4m0-4L2 6m7 0 4 4m0-4-4 4m5-9 4 4m0-4-4 4"/></svg>Where they were caught</label></span>
             </div>
           </div>
 
@@ -109,61 +110,200 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
       </section>
 
       <section id="view-leaderboard" class="view" aria-label="Leaderboard" hidden>
-        <div class="row"><h2>Leaderboard</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ranking" value="prey" checked />Birds</label><label><input type="radio" name="ranking" value="predator" />Falcons</label></fieldset><p id="ranks-say"></p></div>
-        <div class="panel scroll">
-          <table class="ranks"><thead><tr><th>#</th><th>Model</th><th>Caught a minute</th><th class="axis"><div id="axis"></div></th><th>Hardest opponent</th><th><span class="sr">Watch or compare</span></th></tr></thead><tbody id="ranks"></tbody></table>
+        <div class="row top-row"><h2>Leaderboard</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ranking" value="prey" checked />Birds</label><label><input type="radio" name="ranking" value="predator" />Falcons</label></fieldset><span id="fresh"></span></div>
+        <div class="filters" role="search">
+          <label class="find"><Icon name="search" /><input id="b-find" type="search" placeholder="Search models, people, methods" aria-label="Search models, people and methods" autocomplete="off" spellcheck="false" maxlength="80" /><kbd aria-hidden="true">/</kbd></label>
+          <fieldset class="switch"><legend class="sr">What kind</legend><label><input type="radio" name="b-kind" value="" checked />All</label><label><input type="radio" name="b-kind" value="learned" />Learned</label><label><input type="radio" name="b-kind" value="heuristic" />Heuristic</label></fieldset>
+          <label class="pick"><span class="sr">Size of the network</span><select id="b-size"><option value="0">Any size</option><option value="1000">Up to 1K weights</option><option value="10000">Up to 10K weights</option><option value="100000">Up to 100K weights</option></select></label>
+          <span class="checks"><label><input type="checkbox" id="b-rules" checked />Built-in rules</label><label title="Only the best model of each person"><input type="checkbox" id="b-one" />One per person</label></span>
+          <span class="result"><b id="b-count" role="status"></b><button id="b-clear" class="as-link keeps" type="button" hidden>Clear filters</button></span>
         </div>
-        <p class="legend"><span class="dot score">Official world, the score</span><span class="dot fog">Fog: birds see half as far</span><span class="dot shelter">No shelter: groups give no protection</span><span id="fresh"></span></p>
-        <h2>Every pair</h2>
-        <p class="note">Birds caught a minute. Pick a number to watch that match.</p>
-        <div class="panel scroll"><table id="pairs" class="pairs"></table></div>
+        <div class="board-top">
+          <div class="panel board-chart">
+            <div class="row"><fieldset class="switch tabs"><legend class="sr">Which number</legend><label><input type="radio" name="b-by" value="score" checked />Score</label><label><input type="radio" name="b-by" value="fixed" />Fixed score</label><label><input type="radio" name="b-by" value="fog" />Fog</label><label><input type="radio" name="b-by" value="bare" />No shelter</label></fieldset><fieldset class="switch"><legend class="sr">Against what</legend><label title="How large its network is"><input type="radio" name="b-x" value="weights" checked />By size</label><label title="The day it came in"><input type="radio" name="b-x" value="date" />By date</label></fieldset></div>
+            <p id="b-about" class="note"></p>
+            <canvas id="b-chart" role="img"></canvas>
+            <p class="legend"><span class="key learned">Learned</span><span class="key heuristic">Heuristic</span><span class="key way">The best up to there</span><span class="key rule">Built-in rule</span></p>
+          </div>
+          <div class="panel board-side">
+            <section><h3>Whom they meet</h3><ul id="b-foes"></ul><p class="note">The score is the average against all of them. When a leader changes, everybody gets a new score, without having to send anything in again.</p></section>
+            <section><h3>Yours could be here</h3><p class="note">Train one in your browser, or bring your own.</p><div class="bar"><a class="b main" href="#train">Train a model</a><a class="b" href={`${repo}#send-in-a-model`}>How to send it in</a></div></section>
+          </div>
+        </div>
+        <div class="panel board-list">
+          <div class="row"><fieldset class="switch"><legend class="sr">Which columns</legend><label><input type="radio" name="b-cols" value="scores" checked />Scores</label><label><input type="radio" name="b-cols" value="foes" />Each opponent</label></fieldset><label class="pick"><span class="sr">Sort by</span><select id="b-sort"></select></label><button id="b-save" class="b" type="button" title="The models below, in this order, as a CSV file">Download</button></div>
+          <div class="board-scroll"><table class="board"><thead><tr id="b-head"></tr></thead><tbody id="b-rows"></tbody></table></div>
+          <p id="b-none" class="nobody" hidden>Nobody fits all of these filters.</p>
+          <button id="b-more" class="b" type="button" hidden></button>
+        </div>
+        <h2>The rules</h2>
+        <div class="panel facts-row rules-row">
+          <div><h3>Whom you meet</h3><p>Two built-in rules, always. And the leaders of the other side: the best model that learned, and the best heuristic that somebody sent in.</p></div>
+          <div><h3>Scores can move</h3><p>When a leader changes, everybody on the other side gets a new score. The fixed score below it only counts the two built-in rules. It never changes, so use that one in a paper.</p></div>
+          <div><h3>Learned or heuristic</h3><p>Both are welcome, and both are marked. A network that only imitates a hand-written rule is a heuristic.</p></div>
+          <div><h3>Shared places</h3><p>Two models share a place when their scores are closer than the error of both together. Built-in rules have no place.</p></div>
+          <div><h3>Your own work</h3><p>You may start from somebody else's model, if you say whose it is and what you changed. A copy has no place.</p></div>
+          <div><h3>Three models each</h3><p>For each side, and one new version of each a week. You can only change or withdraw your own.</p></div>
+          <div><h3>Others can repeat it</h3><p>Your code is public. If a result cannot be repeated, you have 14 days to answer before it is marked or taken down.</p></div>
+          <div><h3>Everybody plays to win</h3><p>No model may lose on purpose to help another one. I run this leaderboard and take part in it, so my own models are marked as the organiser's.</p></div>
+        </div>
       </section>
 
-      <section id="view-yours" class="view narrow" aria-label="Your model" hidden>
-        <div class="row top-row"><h2>Bring your own birds, or your own falcon</h2><p>Train a model any way you like, see where it stands, and send it in.</p></div>
-        <div class="yours">
-          <div class="panel try">
-            <div class="row"><h2>Where would it stand?</h2><fieldset class="switch"><legend class="sr">Which side</legend><label><input type="radio" name="ladder" value="prey" checked />Birds</label><label><input type="radio" name="ladder" value="predator" />Falcons</label></fieldset></div>
-            <label class="drop" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><svg class="icon" aria-hidden="true"><use href="/icons.svg#down"></use></svg><b id="drop-title">Choose your .onnx file</b><span>or drop it here. It stays on your device.</span></label>
-            <p class="note" id="no-file">No model yet? <button id="example" class="as-link" type="button">Try it with an example</button></p>
-            <div id="own-card" class="own" hidden>
-              <div><b id="own-name"></b><p class="note" id="own-kind"></p></div>
-              <div class="bar"><button id="score-own" class="b main" type="button">Score it</button><button id="watch-own" class="b" type="button">Watch it fly</button><button id="compare-own" class="b" type="button">What did it learn?</button></div>
-              <p id="own-result" role="status"></p>
-              <ul id="own-against" class="ladder"></ul>
+      <section id="view-train" class="view narrow" aria-label="Train your own" hidden>
+        <div class="row top-row"><h2>Train your own</h2><p>Watch it learn, see where it would stand, and send it in.</p></div>
+        <div id="t-gym" class="gym">
+          <div class="panel plan">
+            <div class="row"><h2>What learns?</h2><fieldset class="switch"><legend class="sr">What learns?</legend><label><input type="radio" name="t-side" value="predator" checked />A falcon</label><label><input type="radio" name="t-side" value="prey" />Birds</label></fieldset></div>
+            <div class="row"><h2>How?</h2><fieldset class="switch"><legend class="sr">How does it learn?</legend><label><input type="radio" name="t-way" value="browser" checked />In the browser</label><label><input type="radio" name="t-way" value="code" id="t-own" />My own code</label></fieldset></div>
+            <div id="t-easy" class="how">
+              <div class="foes-box">
+                <div class="row"><h3>Practises against</h3><button id="t-foes-same" class="as-link" type="button">Same as the leaderboard</button></div>
+                <div id="t-mix" class="mix" role="group" aria-label="How the practice is shared between them"></div>
+                <ul id="t-foes" class="foes-list"></ul>
+                <div class="choice"><button id="t-foes-add" class="add" type="button" aria-expanded="false" aria-controls="t-foes-all"><i aria-hidden="true"></i>Choose opponents</button><div id="t-foes-all" class="choice-list" hidden></div></div>
+              </div>
+              <div class="ask"><h3>Shares</h3><fieldset class="switch"><legend class="sr">Shares</legend><label><input type="radio" name="t-hard" value="off" checked />As set</label><label><input type="radio" name="t-hard" value="on" />Adaptive</label></fieldset><p class="note">Adaptive: more games against whoever is hardest for it.</p></div>
+              <div class="ask"><h3>Arms race</h3><fieldset class="switch"><legend class="sr">Arms race</legend><label><input type="radio" name="t-both" value="off" checked />Off</label><label><input type="radio" name="t-both" value="on" />On</label></fieldset><p class="note" data-prey="On: your falcon learns too, against these birds." data-predator="On: your birds learn too, against this falcon." data-fits={"On: your birds learn too, against this falcon.\nOn: your falcon learns too, against these birds."}>On: your birds learn too, against this falcon.</p></div>
+              <div><h3>Rewards</h3><div id="t-wants" class="rules"></div></div>
+              <div class="long"><h3>For how long?</h3><div id="t-time"></div></div>
+              <button id="t-more" class="as-link" type="button" aria-expanded="false" aria-controls="t-more-box">More settings</button>
+              <div id="t-more-box" class="how" hidden><div id="t-deep" class="rules"></div><div class="row"><h3>Worlds</h3><fieldset id="t-worlds" class="switch"><legend class="sr">Which worlds it practises in</legend></fieldset></div></div>
+              <div class="bar"><button id="t-go" class="b main" type="button" data-fits={"Start training\nKeep training\nStop here"}>Start training</button><button id="t-again" class="b" type="button" disabled>Start over</button></div>
+              <div class="as-code"><button id="t-as-code" class="as-link" type="button" data-fits={"Open as code\nReplace my code?"}>Open as code</button><p id="t-as-code-say" class="note" role="status">Everything above as a train.py that you can program further.</p></div>
+              <p class="note">It uses most of your processor while it trains. Keep this page open. The rest of the lab still works meanwhile. To pause the training itself, press Stop here. Keep training goes on from there.</p>
             </div>
-            <ol id="ladder" class="ladder"></ol>
-            <p class="note" id="ladder-say"></p>
+            <div id="t-code" class="how" hidden>
+              <div class="row"><h3>What kind?</h3><fieldset class="switch"><legend class="sr">What kind?</legend><label title="A network that learns"><input type="radio" name="c-kind" value="learned" checked />Learned</label><label title="A rule that you write yourself"><input type="radio" name="c-kind" value="heuristic" />Heuristic</label></fieldset></div>
+              <div class="long"><h3>For how long?</h3><div id="c-time"></div></div>
+              <div class="row"><h3>Where does it run?</h3><fieldset class="switch"><legend class="sr">Where does it run?</legend><label title="Your processor"><input type="radio" name="c-on" value="cpu" checked />CPU</label><label><input type="radio" name="c-on" value="gpu" />GPU</label></fieldset></div>
+              <div class="bar"><button class="b main c-run" type="button" data-fits={"Run your code\nStop"}>Run your code</button></div>
+              <p class="note">Your code is below. It runs right here in your browser, on your own computer: nothing to install.</p>
+              <div class="link-box"><h3>Training somewhere else?</h3><button id="t-join" class="join" type="button" data-state="off"><i aria-hidden="true"></i><b id="t-join-say" role="status">Connect to my training</b><span id="t-join-do"></span></button><p id="t-link" class="note link-say">With your own PyTorch on this computer. Connect, and you see it learn here.</p></div>
+              <div class="finished"><label class="drop small" id="drop"><input type="file" id="file" accept=".onnx" class="sr" /><b>Or open a finished .onnx file</b></label><p class="note">No model yet? <button id="example" class="as-link" type="button">Try it with an example</button></p></div>
+            </div>
+          </div>
+          <div class="panel live">
+            <div class="row"><h2 id="t-title" data-fits={"Your falcon\nYour birds"}>Your falcon</h2><p id="t-where">In the official world, as good as it is right now</p></div>
+            <div id="t-strip" class="strip" role="group" aria-label="Against whom you watch it"></div>
+            <div id="t-stage"></div>
+            <p class="note">Here you only watch, always with its newest version. Pause, Step, New match and the speed change what you see, never the training.</p>
+          </div>
+          <div id="t-head"></div>
+          <div class="panel stand">
+            <p id="t-say" class="gym-say" role="status"></p>
+            <dl class="gym-facts">
+              <div><dt>Time left</dt><dd id="t-left">–</dd></div>
+              <div><dt id="t-long" data-fits={"Practised for\nTrained for\nTried for"}>Practised for</dt><dd id="t-flown">–</dd></div>
+              <div><dt id="t-fact" data-fits={"Dives that hit\nA bird lasts\nWeights"}>Dives that hit</dt><dd id="t-hits">–</dd></div>
+            </dl>
+            <section><div class="head"><h3>Birds caught a minute, in practice</h3><b class="big" id="t-rate" data-fits="188">–</b></div><canvas id="t-curve" class="gym-curve"></canvas></section>
+            <section><h3>Where it would stand on the leaderboard</h3><ol id="t-ladder" class="ladder"></ol></section>
+            <section><h3>In the matches of the leaderboard</h3><ul id="t-each" class="ladder each"></ul></section>
+            <div class="bar"><button id="t-score" class="b" type="button" disabled>Score it now</button><button id="t-watch" class="b" type="button" disabled>Watch it fly</button><button id="t-compare" class="b" type="button" disabled>What did it learn?</button></div>
+            <section class="gym-send">
+              <h3>Send it in</h3>
+              <div id="t-send-easy" class="how">
+                <div class="names"><label class="field"><span>Its name</span><input id="t-name" type="text" maxlength="30" autocomplete="off" spellcheck="false" /></label><label class="field"><span>Your name</span><input id="t-author" type="text" maxlength="40" autocomplete="name" /></label><label class="field"><span>Your name on GitHub</span><input id="t-github" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" /></label></div>
+                <div class="bar"><button id="t-save" class="b" type="button" disabled>Download its folder</button><a href={`${repo}#send-in-a-model`}>How to send it in</a></div>
+                <p class="note">The folder has everything the leaderboard asks for: the model, how it was trained, and its card.</p>
+              </div>
+              <div id="t-send-code" class="how" hidden>
+                <p>Write how it works in <b>method.md</b> and fill in <b>card.json</b>. The folder has those, your code and your model.</p>
+                <div class="bar"><button id="c-folder" class="b" type="button" disabled>Download its folder</button><a href={`${repo}#send-in-a-model`}>How to send it in</a></div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <div id="t-ide" class="ide" hidden>
+          <div class="ide-top">
+            <div id="c-files" role="tablist" aria-label="Files">{["model.py", "train.py", "method.md", "card.json"].map((f) => <button type="button" role="tab" data-file={f} aria-selected={f === "train.py" ? "true" : "false"}>{f}</button>)}</div>
+            <div class="choice more"><button id="c-more" class="add" type="button" aria-expanded="false" aria-controls="c-menu"><i aria-hidden="true"></i>Add</button><div id="c-menu" class="choice-list" hidden></div></div>
+            <button id="c-reset" class="as-link" type="button" data-fits={"Back to the template\nReally delete it?"}>Back to the template</button>
+            <label><span>Folder</span><input id="c-name" type="text" maxlength="30" value="my-falcon" autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+            <button class="b main c-run" type="button" title="Ctrl + Enter" data-fits={"Run\nStop"}>Run</button>
+          </div>
+          <div id="c-desk" class="ide-desk"></div>
+          <div class="ide-side">
+            <p id="c-say" class="ide-say" role="status">Ready</p>
+            <div class="side-tabs" role="tablist" aria-label="Your code"><button type="button" role="tab" data-side="out" aria-selected="true" aria-controls="c-out">Output</button><button type="button" role="tab" data-side="nums" aria-selected="false" aria-controls="c-nums">Numbers</button></div>
+            <pre id="c-out" class="ide-out" role="log" aria-label="What your code writes" tabindex="0"><span class="c-note">What your code prints comes here</span></pre>
+            <div id="c-nums" class="ide-nums" role="tabpanel" aria-label="Numbers that your code logs" hidden><p class="note"><b>live.log(loss=0.3)</b> in your code draws a chart here, for any number and any name.</p></div>
+          </div>
+        </div>
+        <div class="yours">
+          <div class="panel how">
+            <h2>For your own code</h2>
+            <div class="how-intro">
+            <p><b>model.py</b> is your network, with up to 1,000,000 weights. <b>train.py</b> is your method: it comes with a plain PPO, and you can put anything in its place. For a heuristic, <b>model.py</b> is the rule that you write, and nothing is trained.</p>
+            <p>Here they run in your browser, with a small version of PyTorch: layers, attention, gradients, optimizers and distributions, on your processor or your graphics card. The same files run on your own computer with the real one: <b>python train.py</b> in their folder.</p>
+            </div>
+            <div class="how-parts">
+            <div><h3>The recipe: what it practises, and when</h3>
+            <CodeBox title="train.py" lang="python" predator={`def recipe(t, minute, rates):
+    return dict(
+        against={"Boids": 1, "solitary": 2, "rival": 1},
+        world="Fog" if t < 0.3 else "Official",
+        reward=dict(catch=1, near=0.1 * (1 - t)),
+    )`} prey={`def recipe(t, minute, rates):
+    return dict(
+        against={"Ambusher": 1, "champion": 2, "rival": 1},
+        world="Fog" if t < 0.3 else "Official",
+        reward=dict(catch=1, near=0.1 * (1 - t)),
+    )`} />
+            <p>It is asked again before every round. <b>t</b> goes from 0 to 1, and <b>rates</b> tells how it does against each opponent. <b>"rival"</b> is a network for the other side that learns at the same time.</p>
+            </div>
+            <div><h3>A world of your own</h3>
+            <CodeBox title="world.py" lang="python" code={`class World(Flock):
+    numbers = dict(sight=0.3)
+
+    def move_birds(self, turn, thrust):
+        super().move_birds(turn, thrust)
+        self.vel = self.vel + wind * DT`} />
+            <p>Every part of the physics can be replaced. <b>Add</b>, above the editor, has recipes and worlds to begin with. The leaderboard always plays in the official world.</p>
+            </div>
+            <div><h3>See it here while it learns</h3>
+            <CodeBox title="train.py" lang="python" predator={`live.show(net, "predator", {"Boids": 120, "solitary": 38})
+live.log(loss=0.31)          # any number gets a chart
+live.note("Now with fog")    # marks this moment
+live.sky(sky)                # films the practice`} prey={`live.show(net, "prey", {"Ambusher": 88, "champion": 52})
+live.log(loss=0.31)          # any number gets a chart
+live.note("Now with fog")    # marks this moment
+live.sky(sky)                # films the practice`} />
+            <p>The first line sends the model and a line for each opponent. All of them also work on your own computer, with <b>Connect to my training</b>.</p>
+            </div>
+            <div><h3>Or a method of your own, from nothing</h3>
+            <CodeBox title="train.py" lang="python" predator={`sky, flock = Flock(games=256), opponent("prey", "solitary")
+birds, falcon = sky.observe()
+caught = sky.step(flock(birds), net(falcon))`} prey={`sky, hunter = Flock(games=64), opponent("predator", "champion")
+birds, falcon = sky.observe()
+caught = sky.step(net(birds), hunter(falcon))`} />
+            <p>Everything else is yours: PPO, evolution, imitation, planning. Not PyTorch, or not Python? Anything that can write an ONNX file will do. <a href={`${repo}#train-a-model`}>More about it</a></p>
+            </div>
+            </div>
           </div>
           <div class="panel">
-            <div class="row"><h2>Train one</h2></div>
-            <p>A small example to start from. It trains for five minutes and needs only PyTorch.</p>
-            <div class="code"><pre id="commands">git clone {repo}
-cd flock-benchmark/python
-python train.py --minutes 5</pre><button id="copy" class="b" type="button">Copy</button></div>
-            <h3>What a bird sees and answers</h3>
-            <div class="senses"><i class="soft" style="flex:1"></i><i class="soft" style="flex:2"></i><i class="red" style="flex:7"></i><i class="blue" style="flex:24"></i></div>
-            <p class="senses-key"><span class="hue mute">Own speed <b>1</b></span><span class="hue mute">Edges <b>2</b></span><span class="hue red">Falcon <b>7</b></span><span class="hue blue">6 nearest birds <b>24</b></span></p>
-            <p class="answers"><Icon name="arrow" /><b>turn</b><b>speed up</b></p>
-            <h3>What a falcon sees and answers</h3>
-            <div class="senses"><i class="soft" style="flex:8"></i><i class="red" style="flex:32"></i><i class="blue" style="flex:288"></i></div>
-            <p class="senses-key"><span class="hue mute">Itself and edges <b>8</b></span><span class="hue red">Crowds around it <b>32</b></span><span class="hue blue">24 easiest birds <b>288</b></span></p>
-            <p class="answers"><Icon name="arrow" /><b>left or right</b><b>up or down</b><b>dive</b></p>
+            <h2>What it sees and answers</h2>
+              <h3>What a bird sees and answers</h3>
+              <div class="senses"><i class="soft" style="flex:1"></i><i class="soft" style="flex:2"></i><i class="red" style="flex:7"></i><i class="blue" style="flex:24"></i></div>
+              <p class="senses-key"><span class="hue mute">Own speed <b>1</b></span><span class="hue mute">Edges <b>2</b></span><span class="hue red">Falcon <b>7</b></span><span class="hue blue">6 nearest birds <b>24</b></span></p>
+              <p class="answers"><Icon name="arrow" /><b>turn</b><b>speed up</b></p>
+              <h3>What a falcon sees and answers</h3>
+              <div class="senses"><i class="soft" style="flex:8"></i><i class="red" style="flex:32"></i><i class="blue" style="flex:288"></i></div>
+              <p class="senses-key"><span class="hue mute">Itself and edges <b>8</b></span><span class="hue red">Crowds around it <b>32</b></span><span class="hue blue">24 easiest birds <b>288</b></span></p>
+              <p class="answers"><Icon name="arrow" /><b>left or right</b><b>up or down</b><b>dive</b></p>
             <p><a href={`${repo}#what-a-model-sees-and-does`}>What each number means</a></p>
           </div>
           <div class="panel">
-            <div class="row"><h2>Send it in</h2></div>
-            <p>Open a pull request that adds one folder:</p>
-            <ul class="tree"><li>models/prey/<b>my-birds</b>/<ul><li><b>model.onnx</b><span>your trained checkpoint</span></li><li><b>method.md</b><span>how it learns, how you trained it, where the code is</span></li><li><b>card.json</b><span>its name and yours</span></li></ul></li></ul>
-            <h3>What happens next</h3>
-            <ol class="path"><li><b>GitHub checks it</b><span>About 2 minutes, with a preview of the score.</span></li><li><b>I read your method</b><span>No method, no place on the leaderboard.</span></li><li><b>The judge scores it</b><span>It appears here by itself a few minutes later.</span></li></ol>
-            <a class="b main" href={`${repo}#send-in-a-model`}>Send it in on GitHub</a>
+            <h2>How sending in works</h2>
+            <p>You open a pull request that adds one folder:</p>
+            <ul class="tree"><li>models/<span data-prey="prey" data-predator="predator">predator</span>/<b data-prey="my-birds" data-predator="my-falcon">my-falcon</b>/<ul><li><b>model.onnx</b><span>your trained checkpoint</span></li><li><b>model.py</b> and <b>train.py</b><span>your network, and your method: running it makes the checkpoint. Or a link to your public code</span></li><li><b>method.md</b><span>how it learns, and how to repeat it</span></li><li><b>card.json</b><span>its name and yours, and whether it learned or is a heuristic</span></li></ul></li></ul>
+            <ol class="path"><li><b>GitHub checks it</b><span>About 2 minutes, with a preview of the score.</span></li><li><b>I read your method and your code</b><span>Without them there is no place on the leaderboard.</span></li><li><b>The judge scores it</b><span>It appears here by itself a few minutes later.</span></li></ol>
           </div>
         </div>
         <div class="panel facts-row">
-          <div><h3>Same matches for all</h3><p>The official world, the same opponents and the same starting positions. Those are secret, so nobody can train for them.</p></div>
+          <div><h3>Same matches for all</h3><p>The official world, the same opponents and the same starting positions, which are secret, so nobody can train for them.</p></div>
           <div><h3>Eight matches each</h3><p>One minute against every opponent, eight times. The score is the average number of birds caught a minute.</p></div>
-          <div><h3>Scores never move</h3><p>A new model does not change anybody else's score.</p></div>
+          <div><h3>Opponents get stronger</h3><p>Two built-in rules always stay. The best learned model and the best heuristic of the other side join them, whoever leads right now. <a href="#leaderboard">All rules</a></p></div>
           <div><h3>Two surprise worlds</h3><p>Fog and No shelter show how it copes with something new. They do not count.</p></div>
         </div>
       </section>

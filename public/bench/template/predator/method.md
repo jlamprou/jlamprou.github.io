@@ -10,4 +10,4 @@
 
 ## Code
 
-<!-- A link to your code or paper, or the names of the files you put in this folder. -->
+<!-- How to repeat it: the command, the versions of the packages it needs, and how much the score differs between runs. A link to your paper, if there is one. -->
