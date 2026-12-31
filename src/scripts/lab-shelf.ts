@@ -5,7 +5,7 @@ import { drop, every, put, take } from "./lab-store"
 // Every model that was trained or opened here, however it was made. They stay in this browser, and one of each side is in use
 export type Points = [number, number][]
 export type Each = { name: string; v: number }[]
-export type Stage = { seconds: number; against: { id?: string; name: string; share: number }[]; plan: Plan; on?: "cpu" | "gpu"; workers?: number; hard?: boolean; joins?: boolean; place?: string; together?: { name: string; plan?: Plan; against?: { id: string; name: string; share: number }[] } }
+export type Stage = { seconds: number; against: { id?: string; name: string; share: number }[]; plan: Plan; on?: "cpu" | "gpu"; hard?: boolean; joins?: boolean; place?: string; together?: { name: string; plan?: Plan; against?: { id: string; name: string; share: number }[] } }
 export type Kept = {
   id: string; side: Side; name: string; at: number // when it began
   by: "buttons" | "code" | "file" | "link" // link: from a training somewhere else on this computer
@@ -22,7 +22,6 @@ export type Kept = {
 }
 export type Model = Kept & { live: boolean; left?: number; version?: number } // live: it is learning right now
 const KEY = "flock-models", OLD = "flock-trained", SIDES: Side[] = ["predator", "prey"], MOST = 24, PAST = 8
-export type Shelf = Awaited<ReturnType<typeof openShelf>>
 
 export async function openShelf(read: (side: Side, bytes: ArrayBuffer) => { pilot: Pilot; weights: number }, usual: Record<Side, Plan>) {
   const all = new Map<string, Model>(), used: Record<Side, string> = { prey: "", predator: "" }, pilots = new WeakMap<ArrayBuffer, Pilot>()
@@ -75,7 +74,14 @@ export async function openShelf(read: (side: Side, bytes: ArrayBuffer) => { pilo
     }
     // The old ones are only cleared away when the new ones can be read again
     let safe = true
-    for (const m of got) { const { live: _, ...kept } = m; await put(`model/${m.id}`, kept); if (!(await take<Kept>(`model/${m.id}`))?.bytes) safe = false }
+    for (const m of [...got]) {
+      // It was already here, and has gone on learning since. An old tab that is still open can bring it a second time
+      const has = await take<Kept>(`model/${m.id}`)
+      if (has?.bytes) { if (has.seconds >= m.seconds) { got.splice(got.indexOf(m), 1); continue } m.id += `-${Date.now().toString(36)}` }
+      const { live: _, ...kept } = m
+      await put(`model/${m.id}`, kept)
+      if (!(await take<Kept>(`model/${m.id}`))?.bytes) safe = false
+    }
     if (safe) { try { localStorage.removeItem(OLD) } catch { /* it stays */ } for (const s of SIDES) for (const k of [s, `code-${s}`, `sent-${s}`]) await drop(k) }
     for (const m of got) { all.set(m.id, m); if (!used[m.side] || m.by === "buttons") used[m.side] = m.id }
   }
@@ -84,5 +90,5 @@ export async function openShelf(read: (side: Side, bytes: ArrayBuffer) => { pilo
   for (const m of await every<Kept>("model/")) if (m?.bytes && !all.has(m.id)) all.set(m.id, { ...m, live: false })
   for (const s of SIDES) if (!all.has(used[s])) used[s] = ""
   note()
-  return { list, now, use, add, save, remove, free, remember, pilot, get: (id: string) => all.get(id) }
+  return { list, now, use, add, save, remove, free, remember, pilot }
 }

@@ -1,11 +1,11 @@
-import type { Job, News } from "./py-worker"
+import type { Job, Mix, News } from "./py-worker"
 // Python in the background. One is made ready before anybody asks for it, so that a training begins at once
 // How many copies of a training run at once: one for each core, with room left for this page and the rest of the computer
 export function cores() {
   const n = navigator as Navigator & { deviceMemory?: number; userAgentData?: { mobile: boolean } }, small = n.userAgentData?.mobile || /Mobi|Android/.test(n.userAgent)
   return "Suspending" in WebAssembly ? Math.max(1, Math.min((n.hardwareConcurrency || 4) - 2, small ? 3 : 6, n.deviceMemory && n.deviceMemory < 8 ? n.deviceMemory / 2 : 6)) : 1
 }
-export type Going = { stop(now?: boolean): void; mix(shares: Record<string, number>): void }
+export type Going = { stop(now?: boolean): void; mix(shares: Mix): void }
 type Crew = ReturnType<typeof make>
 let spare: Crew | undefined
 // The first copy talks to the page, and to the others through a line of their own
@@ -26,9 +26,10 @@ function make() {
 }
 export function ready(copies: number) {
   if (!spare && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
-  spare ??= make(); spare.grow(copies)
+  spare ??= make(); spare.end(copies); spare.grow(copies)
 }
-addEventListener("pagehide", () => { spare?.end(); spare = undefined })
+export const rest = () => { spare?.end(); spare = undefined }
+addEventListener("pagehide", rest)
 export function run(job: Job, hear: (n: News) => void): Going {
   const crew = spare ?? make(), files = Object.values(job.files).filter((f): f is ArrayBuffer => typeof f !== "string").map((f) => f.slice(0))
   spare = undefined

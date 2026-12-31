@@ -1,7 +1,7 @@
 import { C, clamp, write } from "./lab-draw"
 // A window onto a sky of any size. By default all of it fits, and everything is drawn to scale: a bigger world has more and
 // smaller squares, and the numbers at its edges say how large it is. It can be zoomed and moved, or stay with somebody
-export type Eye = { u: number; X(v: number): number; Y(v: number): number }
+type Eye = { u: number; X(v: number): number; Y(v: number): number }
 const NEAT = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
 export function camera(c: HTMLCanvasElement, tools: HTMLElement, changed: () => void) {
   let zoom = 1, x = 0, y = 0, stays = false, W = 0, H = 0, fits = 1, u = 1, w = 1, h = 1, moved = 0

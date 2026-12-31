@@ -5,7 +5,7 @@ import { MANY, flat } from "./lab-pick"
 // Whom a model practises against: one, or several that share the games. Without a choice it is the leaderboard's own
 // opponents, so it follows the leaders. The other side can also be yours, and learn at the same time
 export type Known = { id: string; name: string; by?: string; score?: string; group: string }
-export type Foe = { id: string; share: number } // the shares of all of them are 1 together
+type Foe = { id: string; share: number } // the shares of all of them are 1 together
 export type Host = {
   side(): Side
   busy(): "" | "training" | "scoring"
@@ -17,7 +17,6 @@ export type Host = {
   changed(): void // somebody came or left
   mixed(): void // only the shares are different
 }
-export type Foes = ReturnType<typeof startFoes>
 export const OWN = "_own", OLD = "_old", OTHER = { prey: "predator", predator: "prey" } as const
 const MOST = 8, LEAST = 0.05, KEY = "flock-foes"
 type Kept = { lists: Partial<Record<`${"one" | "both"}-${Side}`, Foe[]>>; both: boolean; how: How }

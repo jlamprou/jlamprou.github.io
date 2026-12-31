@@ -16,7 +16,8 @@ hurry() // the opponents answer faster
 const HOME = "https://cdn.jsdelivr.net/pyodide/v0.29.5/full/", ROOT = "/flock-benchmark"
 const lib = import.meta.glob("../bench/py/**/*.py", { query: "?raw", import: "default", eager: true }) as Record<string, string>
 type Agreed = { w: Float32Array; numbers: Record<string, number>; minutes?: number }
-type Between = { load: true } | { mix: Record<string, number> } | { agreed: Agreed } | { copy: MessagePort; k: number } | { first: MessagePort } | { lost: number } | { stop: true }
+export type Mix = Partial<Record<Side, Record<string, number>>> // how the opponents that fly this side share the games
+type Between = { load: true } | { mix: Mix } | { agreed: Agreed } | { copy: MessagePort; k: number } | { first: MessagePort } | { lost: number } | { stop: true }
 type Out = News | { ready: true } | { agree: Agreed } | { gone: true }
 let line: MessagePort | undefined, rank = 0 // line: from another copy to the first one
 const tell = (n: Out, move: Transferable[] = []) => { if (!line) (postMessage as (m: unknown, move: Transferable[]) => void)(n, move); else if ("ready" in n || "agree" in n || "over" in n) line.postMessage(n, move) }
@@ -27,7 +28,6 @@ function another(port: MessagePort, k: number): Copy {
   const came: Agreed[] = []
   let is: (on: boolean) => void, take: ((a?: Agreed) => void) | undefined, end: () => void, over = false
   const ready = new Promise<boolean>((yes) => (is = yes)), ended = new Promise<void>((yes) => (end = yes)), lost = () => { over = true; is(false); end(); take?.(); take = undefined }
-  setTimeout(() => is(false), 30000)
   port.onmessage = ({ data }: MessageEvent<{ ready?: true; agree?: Agreed; over?: string }>) => { if (data.ready) is(true); else if (data.agree) { if (take) { take(data.agree); take = undefined } else came.push(data.agree) } else if (data.over !== undefined) lost() }
   return { k, port, ready, ended, lost, next: () => new Promise((yes) => { if (came.length) yes(came.shift()); else if (over) yes(undefined); else take = yes }) }
 }
@@ -147,7 +147,7 @@ function lab(py: Python, job: Job, gpu?: Card) {
     breathe: () => ("Suspending" in WebAssembly ? unless(new Promise<void>((go) => setTimeout(go))) : undefined),
     rank: () => rank, copies: () => job.copies ?? 1,
     async agree(first: boolean, at: number, size: number, numbers: string) { const got = await agree({ w: floats(at, size).slice(), numbers: JSON.parse(numbers) }, first); m.HEAPF32.set(got.w, at >> 2); return JSON.stringify({ numbers: got.numbers, minutes: got.minutes }) },
-    mixed: (side: Side) => JSON.stringify(side === job.side ? {} : mix),
+    mixed: (side: Side) => JSON.stringify(mix[side] ?? {}),
   }
   const sides: boolean[] = [], prey = (who: number) => sides[who], first = sky.pilot
   sky.pilot = (side, name, at, size) => { const got = first(side, name, at, size); if (typeof got === "number") { sides[got] = side === "prey"; tell({ met: { side, id: name, file: size ? m.HEAPU8.slice(at, at + size) : undefined } }) } return got }
@@ -184,12 +184,12 @@ async function load() {
   return py
 }
 const write = (py: Python, path: string, what: string | Uint8Array) => { py.FS.mkdirTree(path.replace(/\/[^/]*$/, "")); py.FS.writeFile(path, what) }
-let ready: Promise<Python> | undefined, mix: Record<string, number> = {}
+let ready: Promise<Python> | undefined, mix: Mix = {}
 
 const hear = async (data: Job | Between) => {
   if ("mix" in data) { mix = data.mix; for (const c of team) c.port.postMessage(data); return }
   if ("agreed" in data) { hears?.(data.agreed); return }
-  if ("copy" in data) { team.push(another(data.copy, data.k)); return }
+  if ("copy" in data) { team = [...team.filter((c) => c.k < data.k), another(data.copy, data.k)]; return } // it may take the place of one that was let go
   if ("lost" in data) { team.find((c) => c.k === data.lost)?.lost(); return }
   if ("first" in data) { line = data.first; line.onmessage = (e) => hear(e.data) }
   if ("load" in data || "first" in data) { ready ??= load(); ready.then(() => tell({ ready: true }), () => (ready = undefined)); return }
@@ -201,7 +201,7 @@ const hear = async (data: Job | Between) => {
     team = team.slice(0, (job.copies ?? 1) - 1)
     const py = await unless((ready ??= load()))
     // Copies begin together. Without those that could not be started
-    const there = await unless(Promise.all(team.map((c) => c.ready)))
+    const there = await unless(Promise.all(team.map((c) => Promise.race([c.ready, new Promise<boolean>((no) => setTimeout(() => no(false), 15000))]))))
     team = team.filter((_, k) => there[k])
     if (!rank) job.copies = 1 + team.length
     team.forEach((c, k) => c.port.postMessage({ ...job, rank: k + 1 } satisfies Job))

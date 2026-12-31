@@ -4,7 +4,7 @@ import { dropdown, flat } from "./lab-pick"
 
 // The leaderboard, for seven models or for thousands: one chart, one table, and one row of filters for both. What somebody
 // looks for is in the address, so that it can be shared
-export type Entry = { id: string; name: string; author: string; method: string; github?: string; link?: string; code?: string; about?: string; date?: string; hash?: string; rule?: boolean; kind: "learned" | "heuristic"; organiser?: boolean; place?: number; fixed: number; fixedError: number; weights: number; score: number; error: number; worst: string; against: Record<string, number>; worlds: Record<string, number>; habits: Record<string, number>; everyone: Record<string, number> }
+type Entry = { id: string; name: string; author: string; method: string; github?: string; link?: string; code?: string; about?: string; date?: string; hash?: string; rule?: boolean; kind: "learned" | "heuristic"; organiser?: boolean; place?: number; fixed: number; fixedError: number; weights: number; score: number; error: number; worst: string; against: Record<string, number>; worlds: Record<string, number>; habits: Record<string, number>; everyone: Record<string, number> }
 export type Board = { version: string; seeds: number; seconds: number; leaders: Record<Side, { learned?: string; heuristic?: string }>; panel: Record<Side, string[]>; prey: Entry[]; predator: Entry[] }
 type Host = { board: Board; live: boolean; repo: string; files: string; about(side: Side, id: string): string; watch(side: Side, id: string, foe?: string): void; compare(side: Side, a: string, b: string): void }
 type Column = { id: string; name: string; title: string; of(e: Entry): number | undefined; off?(e: Entry): number; foe?: string } // off: how far it could be off

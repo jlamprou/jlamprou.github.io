@@ -85,6 +85,13 @@ GAMES = {"predator": 128, "prey": 64} if live.copies == 1 else {"predator": 42, 
 HOW = {"predator": dict(gamma=0.97, spread=0.37, epochs=4, batch=1024, explore=0.002), "prey": dict(gamma=0.98, spread=0.37, epochs=3, batch=16384, explore=0.0)}
 
 
+def load(net, was):
+    """Whoever was the rival last time has the same layers by other names: 0.weight there is layers.0.weight here."""
+    bare = lambda name: name.removeprefix("layers.")
+    mine = {bare(name): name for name in net.state_dict()}
+    net.load_state_dict({mine.get(bare(name), name): v for name, v in was.items()})
+
+
 class Learner:
     """One side that learns, with PPO. A falcon decides for itself. One network flies all birds, and each bird only cares about itself."""
     def __init__(self, side, net, file, games):
@@ -97,8 +104,8 @@ class Learner:
         self.spread = nn.Parameter(torch.full((2,), math.log(self.how["spread"]), device=args.device))  # how freely it tries things
         if args.resume and self.file.exists():
             was = torch.load(self.file, map_location=args.device)
-            self.actor.load_state_dict(was["actor"])
-            self.critic.load_state_dict(was["critic"])
+            load(self.actor, was["actor"])
+            load(self.critic, was["critic"])
             with torch.no_grad():
                 self.spread.copy_(was["spread"])
         self.weights = [*self.actor.parameters(), *self.critic.parameters(), self.spread]
@@ -231,7 +238,7 @@ while (minute := live.minutes()) < args.minutes:
     behind = behind if race else 0
     if minute * 2 >= shown:
         shown += 1
-        print(f"{minute:5.1f} min   " + "   ".join(f"{name}: {me.rates[name]:.0f}" for name in plan["against"]), flush=True)
+        print(f"{minute:5.1f} min   " + "   ".join(f"{name}: {me.rates[name]:.0f}" for name in plan["against"] if name in me.rates), flush=True)
 
 me.save()
 if rival:

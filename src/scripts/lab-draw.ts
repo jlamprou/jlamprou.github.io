@@ -99,7 +99,7 @@ export function lines(where: string | HTMLCanvasElement, o: () => Axes) {
     write(g, text.join("   "), clamp(X(x), L + 60, R - 60), 10, "center", C.ink, 11, 650)
   })
 }
-export type Bar = { name: string; v: number; colour: string; text: string }
+type Bar = { name: string; v: number; colour: string; text: string }
 export function columns(where: string, get: () => Bar[]) {
   chart(where, (g, w, h, at) => {
     const all = get(), b = h - 17, cw = w / all.length, most = Math.max(1e-6, ...all.map((a) => a.v)), here = at ? Math.floor(at.x / cw) : -1

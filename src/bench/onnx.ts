@@ -140,14 +140,25 @@ function shared(...all: number[][]) {
 type Two = (x: number, y: number) => number
 type Row = (o: Tensor["d"], at: number, n: number, a: Tensor["d"], i: number, u: number, b: Tensor["d"], j: number, v: number) => void
 // Sums and products are most of the work, so they have loops of their own: u and v are 0 for a side that repeats
-const addRow: Row = (o, at, n, a, i, u, b, j, v) => { for (let k = 0; k < n; k++, i += u, j += v) o[at + k] = a[i] + b[j] }
-const mulRow: Row = (o, at, n, a, i, u, b, j, v) => { for (let k = 0; k < n; k++, i += u, j += v) o[at + k] = a[i] * b[j] }
+const addRow: Row = (o, at, n, a, i, u, b, j, v) => {
+  if (u && v) for (let k = 0; k < n; k++) o[at + k] = a[i + k] + b[j + k]
+  else if (v) { const w = a[i]; for (let k = 0; k < n; k++) o[at + k] = w + b[j + k] }
+  else { const w = b[j]; for (let k = 0; k < n; k++) o[at + k] = a[i + k] + w }
+}
+const mulRow: Row = (o, at, n, a, i, u, b, j, v) => {
+  if (u && v) for (let k = 0; k < n; k++) o[at + k] = a[i + k] * b[j + k]
+  else if (v) { const w = a[i]; for (let k = 0; k < n; k++) o[at + k] = w * b[j + k] }
+  else { const w = b[j]; for (let k = 0; k < n; k++) o[at + k] = a[i + k] * w }
+}
 function pair(a: Tensor, b: Tensor, f: Two | null, row?: Row): Tensor {
   const same = a.s.length === b.s.length && a.s.every((v, i) => v === b.s[i]), s = same ? a.s : shared(a.s, b.s), whole = a.d instanceof Float64Array && b.d instanceof Float64Array, out: Tensor = whole ? { s, d: new Float64Array(size(s)) } : make(s)
   const go: Row = row ?? ((o, at, n, x, i, u, y, j, v) => { for (let k = 0; k < n; k++, i += u, j += v) o[at + k] = f!(x[i], y[j]) })
   if (same || !s.length) { go(out.d, 0, out.d.length, a.d, 0, 1, b.d, 0, 1); return out }
   const n = s.at(-1)!, x = a.s.length ? a.s : [1], y = b.s.length ? b.s : [1], u = x.at(-1) === 1 ? 0 : 1, v = y.at(-1) === 1 ? 0 : 1
   if (!n) return out
+  // Most of the time each side has a row for every row, or one for all of them
+  const rows = out.d.length / n, long = (t: number[]) => size(t.slice(0, -1)), p = long(x), q = long(y)
+  if ((p === rows || p === 1) && (q === rows || q === 1)) { for (let i = 0; i < rows; i++) go(out.d, i * n, n, a.d, p === 1 ? 0 : u ? i * n : i, u, b.d, q === 1 ? 0 : v ? i * n : i, v); return out }
   walk(s.slice(0, -1), [x.slice(0, -1), y.slice(0, -1)], (i, at) => go(out.d, i * n, n, a.d, u ? at[0] * n : at[0], u, b.d, v ? at[1] * n : at[1], v))
   return out
 }
@@ -161,7 +172,7 @@ function moved(a: Tensor, order: number[]): Tensor {
   return out
 }
 // Row by row, four columns of weights at a time. A plain function with plain loops: the browser makes it fastest that way
-// Flock Lab may use faster loops while a model practises, with a digit less. The judge never does
+// Flock Lab may use faster loops: the same to the last bit for its scores, a digit less while a model practises. The judge never does
 export const quick: { table?: (...a: Parameters<typeof table>) => boolean; tanh?: (o: Tensor["d"], x: Tensor["d"]) => boolean; weights?: WeakSet<object> } = {}
 function table(o: Float32Array, at: number, p: Tensor["d"], pa: number, q: Tensor["d"], qa: number, m: number, k: number, n: number) {
   if (m * k * n > 400 && quick.table?.(o, at, p, pa, q, qa, m, k, n)) return
@@ -271,7 +282,8 @@ const OPS: Record<string, Op> = {
   ArgMax: ([x], a) => { const k = axisOf(a.axis?.i ?? 0, x!.s.length), st = steps(x!.s)[k], s = x!.s.map((v, i) => (i === k ? 1 : v)), out: Tensor = { s, d: new Float64Array(size(s)) }, top = make(s); top.d.fill(-Infinity); walk(x!.s, [s], (i, [t]) => { if (x!.d[i] > top.d[t]) { top.d[t] = x!.d[i]; out.d[t] = Math.floor(i / st) % x!.s[k] } }); return a.keepdims?.i === 0 ? { s: s.filter((_, i) => i !== k), d: out.d } : out },
   Concat: (all, a) => {
     const x = all as Tensor[], k = axisOf(a.axis?.i ?? 0, x[0].s.length), s = x[0].s.map((v, i) => (i === k ? x.reduce((sum, t) => sum + t.s[k], 0) : v)), d = x.every((t) => t.d instanceof Float64Array) ? new Float64Array(size(s)) : make(s).d, before = size(s.slice(0, k))
-    for (let i = 0, at = 0; i < before; i++) for (const t of x) { const n = t.d.length / before; d.set(t.d.subarray(i * n, (i + 1) * n), at); at += n }
+    const long = x.map((t) => t.d.length / before)
+    for (let i = 0, at = 0; i < before; i++) for (let j = 0; j < x.length; j++) { const n = long[j], from = i * n, t = x[j].d; if (n > 32) d.set(t.subarray(from, from + n), at); else for (let q = 0; q < n; q++) d[at + q] = t[from + q]; at += n }
     return { s, d }
   },
   Split: ([x, sizes], a, node) => { const k = axisOf(a.axis?.i ?? 0, x!.s.length), n = node.out.length, fits = (v: number[]) => { if (v.some((q) => !(q >= 0)) || v.reduce((p, q) => p + q, 0) !== x!.s[k]) throw new Error("A split does not fit"); return v }, by = fits( list(sizes, a.split) ?? Array.from({ length: n }, (_, i) => Math.min(Math.ceil(x!.s[k] / n), x!.s[k] - i * Math.ceil(x!.s[k] / n)))); let at = 0; return by.map((v) => pick(x!, whole(Array.from({ length: v }, () => at++)), k)) },
@@ -289,7 +301,7 @@ const OPS: Record<string, Op> = {
   Unsqueeze: ([x, axes], a) => { const ax = list(axes, a.axes)!, n = x!.s.length + ax.length, at = ax.map((k) => axisOf(k, n)), rest = [...x!.s]; return shaped(x!, Array.from({ length: n }, (_, k) => (at.includes(k) ? 1 : rest.shift()!))) },
   Squeeze: ([x, axes], a) => { const ax = list(axes, a.axes)?.map((k) => axisOf(k, x!.s.length)); return shaped(x!, x!.s.filter((v, k) => (ax ? !ax.includes(k) : v !== 1))) },
   Expand: ([x, to]) => { const s = shared(x!.s, [...to!.d]), out = make(s); walk(s, [x!.s], (i, [t]) => (out.d[i] = x!.d[t])); return out },
-  Where: ([c, x, y]) => { const s = shared(c!.s, x!.s, y!.s), out = x!.d instanceof Float64Array ? { s, d: new Float64Array(size(s)) } : make(s); walk(s, [c!.s, x!.s, y!.s], (i, [t, u, v]) => (out.d[i] = c!.d[t] ? x!.d[u] : y!.d[v])); return out },
+  Where: ([c, x, y]) => { const s = shared(c!.s, x!.s, y!.s), out = x!.d instanceof Float64Array ? { s, d: new Float64Array(size(s)) } : make(s), n = out.d.length, by = [c!, x!, y!].map((t) => (t.d.length === n ? 1 : t.d.length === 1 ? 0 : -1)); if (!by.includes(-1)) { const [t, u, v] = by; for (let i = 0; i < n; i++) out.d[i] = c!.d[i * t] ? x!.d[i * u] : y!.d[i * v]; return out } walk(s, [c!.s, x!.s, y!.s], (i, [t, u, v]) => (out.d[i] = c!.d[t] ? x!.d[u] : y!.d[v])); return out },
   Shape: ([x]) => whole(x!.s), Constant: (_, a) => a.value?.t ?? (a.value_ints ? whole(a.value_ints.ints!) : a.value_int ? { s: [], d: Float64Array.of(a.value_int.i!) } : a.value_floats ? { s: [a.value_floats.floats!.length], d: Float32Array.from(a.value_floats.floats!) } : { s: [], d: Float32Array.of(a.value_float?.f ?? 0) }),
   ConstantOfShape: ([to], a) => { const s = [...to!.d], v = a.value?.t; return { s, d: (v?.d instanceof Float64Array ? new Float64Array(size(s)) : make(s).d).fill(v?.d[0] ?? 0) } },
   Range: ([a, b, c]) => { const n = Math.max(0, Math.ceil((b!.d[0] - a!.d[0]) / c!.d[0])); size([n]); return { s: [n], d: Float64Array.from({ length: n }, (_, i) => a!.d[0] + i * c!.d[0]) } },

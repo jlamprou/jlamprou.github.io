@@ -9,7 +9,7 @@ import { OLD, OTHER, OWN, startFoes, type Known } from "./lab-foes"
 import { film, type About, type Film } from "./lab-film"
 import { dropdown } from "./lab-pick"
 import { BEFORE, MINE, called as inPython, program } from "./lab-program"
-import { cores, ready, run as begin, type Going } from "./lab-run"
+import { cores, ready, rest, run as begin, type Going } from "./lab-run"
 import { openShelf, type Each, type Model, type Points, type Stage } from "./lab-shelf"
 import { read as inSeconds, timer, words } from "./lab-time"
 import type { Flyer } from "./lab-worker"
@@ -69,10 +69,10 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   const seen: Record<Side, string> = { prey: "", predator: "" }, met_: Partial<Record<Side, Met[]>> = {}, trouble: Partial<Record<Side, string>> = {}, able = fast()
   const now = (s = side) => shelf.now(s), word = (s = side) => (s === "prey" ? "birds" : "falcon"), usual = (s: Side) => (s === "prey" ? "My birds" : "My falcon"), say = (text: string) => says("t-say", text)
   // One that learns in this run. from: how it was when that began
-  type Learner = { side: Side; model?: Model; from?: Pick<Model, "curve" | "lines" | "notes" | "seconds" | "flown" | "stages">; stage?: Stage; changed: boolean }
-  type Run = { side: Side; by: "buttons" | "code"; trains: boolean; race: boolean; gpu: boolean; name: string; long: number; files: Record<string, string>; rule: boolean; place: string; going: Going; mine: Learner; rival: Learner; odd: string; begun: number; stored: number }
+  type Learner = { side: Side; model?: Model; from?: ReturnType<typeof before>; stage?: Stage; changed: boolean; met?: { at: number; part: Record<string, number> } } // met: how long it has played against whom
+  type Run = { side: Side; by: "buttons" | "code"; trains: boolean; race: boolean; gpu: boolean; name: string; long: number; files: Record<string, string>; rule: boolean; place: string; going: Going; mine: Learner; rival: Learner; odd: string; begun: number; stored: number; moved?: boolean }
   const busy = () => (run ? ("training" as const) : scoring ? ("scoring" as const) : ("" as const)), live = (s: Side) => !!now(s)?.live
-  const before = (m: Model) => ({ curve: m.curve, lines: m.lines, notes: m.notes, seconds: m.seconds, flown: m.flown, stages: m.stages })
+  const before = (m: Model) => ({ curve: m.curve, lines: m.lines, notes: m.notes, seconds: m.seconds, flown: m.flown, stages: m.stages, score: m.score, error: m.error, place: m.place, each: m.each })
 
   // ---- Whom it practises against. Several share the games, and the other side can be yours, or learn at the same time
   const foes = startFoes({
@@ -81,7 +81,10 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     drawn: (s) => Object.keys(now(s)?.lines ?? {}),
     // The match that is on goes on, unless whoever it was against has left
     changed() { const was = seen[side]; if (!run) show(); strip(); if (seen[side] !== was) watch() },
-    mixed() { if (run?.by === "buttons") run.going.mix(Object.fromEntries(foes.of(run.side).map((f) => [inPython(f.id, run!.race), f.share]))) },
+    mixed() {
+      const r = run, now = (s: Side) => ({ [OTHER[s]]: Object.fromEntries(foes.of(s).map((f) => [inPython(f.id, r!.race), f.share])) })
+      if (r?.by === "buttons") { r.moved = true; r.going.mix({ ...now(r.side), ...(r.race ? now(OTHER[r.side]) : {}) }) }
+    },
   })
   const races = (m: Model) => m.by === "buttons" && !!m.last && !!m.plan // can it go on learning in an arms race?
   // Whom it can be watched against: its opponents, or in their own code whoever that loads
@@ -196,7 +199,16 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     if (performance.now() - sure > 4000) { sure = performance.now(); says(gone, "Really delete it?"); setTimeout(() => { if (performance.now() - sure >= 3900) says(gone, "Delete it") }, 4000); return }
     sure = 0; says(gone, "Delete it"); shelf.remove(m.id); using("")
   })
-  its.addEventListener("click", async () => { const m = now(); if (!m?.files) return; turn_(true); await editor.open(side, !!m.rule, m.files, m.name); $("t-ide").scrollIntoView({ block: "start" }) })
+  // Whoever was the rival, or comes from an older version of this page, has no train.py yet: its buttons can write it
+  const world_ = (m: Model) => m.files?.["world.py"] ?? worlds_[m.stages.at(-1)?.place ?? ""], drawnUp = (m: Model) => m.by === "buttons" && !!m.plan && !!m.stages.length && m.stages.every((s) => s.against.every((a) => a.id)) && (m.stages.at(-1)!.place !== "own" || !!m.files?.["world.py"]), hasCode = (m: Model) => !!m.files?.["train.py"] || drawnUp(m)
+  its.addEventListener("click", async () => {
+    const m = now()
+    if (!m || !hasCode(m)) return
+    try { await prepare() } catch { say("The template could not be loaded. Is there a connection?"); return }
+    const files = { ...(m.files?.["train.py"] ? {} : program(m.side, { stages: [m.stages.at(-1)!], panel: panels(), base: base[m.side]!, world: world_(m) })), ...m.files }
+    places[side] = files["world.py"] ? m.stages.at(-1)?.place ?? "" : ""
+    turn_(true); await editor.open(side, !!m.rule, files, m.name); $("t-ide").scrollIntoView({ block: "start" })
+  })
 
   // ---- The code. What the buttons say is where it begins
   const base: Partial<Record<Side, Record<string, string>>> = {}
@@ -213,7 +225,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   const panels = () => ({ prey: lab.panel("prey").map((p) => p.id), predator: lab.panel("predator").map((p) => p.id) })
   const written = (s: Side, stages: Stage[], world = worldOf(s)) => program(s, { stages, panel: panels(), base: base[s]!, world })
   const editor = startCode({
-    side: () => side, go: () => (run ? stop() : start(false)), edited: () => show(),
+    side: () => side, go: () => (run ? stop() : start(false, true)), edited: () => show(),
     buttons: (s) => { if (!base[s]) throw new Error("no"); const { "world.py": w, ...files } = written(s, [stageOf(s, goesOn() ? now(s) : undefined)]); return w && placeOf(s) !== "own" ? { ...files, "world.py": w } : files }, // their own world is theirs
   })
   document.querySelectorAll("[name=c-kind]").forEach((r) => r.addEventListener("change", () => show()))
@@ -234,7 +246,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   // ---- Everything on the page that depends on where we are
   const go = $<HTMLButtonElement>("t-go"), anew = $<HTMLButtonElement>("t-again"), quick = $<HTMLButtonElement>("c-run"), join = $<HTMLButtonElement>("t-join"), after = ["t-watch", "t-compare", "t-score"].map((id) => $<HTMLButtonElement>(id)), title = $<HTMLInputElement>("t-name")
   function show() {
-    const m = now(), locked = !!busy(), here = !!run && (run.side === side || run.race), more = goesOn(), hand = byHand(), folder = !!m?.files && !m.live
+    const m = now(), locked = !!busy(), here = !!run && (run.side === side || run.race), more = goesOn(), hand = byHand(), code_ = !!m && hasCode(m), folder = code_ && !m!.live
     kinds.forEach((r) => (r.checked = r.value === side))
     $("t-easy").hidden = code; $("t-code").hidden = $("t-ide").hidden = !code
     document.querySelectorAll<HTMLElement>("[data-code]").forEach((e) => e.classList.toggle("off", e.dataset.code !== side))
@@ -242,15 +254,16 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     if (code) editor.show(); else { sliders($("t-wants"), WANTS[side]); sliders($("t-deep"), DEEP); foes.show(); physics(); skies.querySelectorAll("input").forEach((i) => { i.checked = chosenWorlds().includes(i.value); i.disabled = locked }) }
     time.lock(locked); ons[0].closest("fieldset")!.disabled = locked
     shelve(); which.closest(".which")!.classList.toggle("off", locked); which.previousElementSibling?.previousElementSibling?.toggleAttribute("disabled", locked)
-    gone.disabled = !m || locked; its.disabled = !m?.files || locked
+    gone.disabled = !m || locked; its.disabled = !code_ || locked
     strip()
     says(go, run ? "Stop here" : more ? "Keep training" : hand ? "Run your code" : "Start training"); says(anew, hand ? "Run it from nothing" : "Start a new one")
-    go.classList.toggle("main", !run); go.disabled = starting || !!scoring || !able || (!!run && !here); anew.disabled = !more || locked || !able
+    go.classList.toggle("main", !run); go.disabled = starting || !able || (run ? !here : !!scoring); anew.disabled = !more || locked || !able
     says(quick, run ? "Stop" : "Run"); quick.classList.toggle("main", !run); quick.disabled = go.disabled
     after.forEach((b) => (b.disabled = !m || !!scoring))
     $("t-send-easy").hidden = m?.by === "code"; $("t-send-code").hidden = m?.by !== "code"
     for (const id of ["t-save", "c-folder"]) $<HTMLButtonElement>(id).disabled = !folder || locked
-    title.value = m?.name ?? usual(side); title.disabled = !m || locked
+    if (document.activeElement !== title || title.dataset.of !== (m?.id ?? side)) title.value = m?.name ?? usual(side)
+    title.dataset.of = m?.id ?? side; title.disabled = !m || locked
     says("t-title", side === "prey" ? "Your birds" : "Your falcon")
     says("t-long", m?.rule ? "Tried for" : "Trained for"); says("t-fact", side === "prey" ? "A bird lasts" : "Dives that hit")
     says("t-note", !code ? (editor.changed(side).length ? `You changed ${editor.changed(side).join(" and ")} by hand. That runs when you turn to Code. Here, the buttons count.` : "The buttons write a train.py and run it. Turn to Code to see it, and to change anything.") : hand ? "Your code is below. It runs right here in your browser, on your own computer: nothing to install." : "This is what the buttons say, as code. Change anything below, and it is yours.")
@@ -326,18 +339,18 @@ export async function startTrain(lab: Lab): Promise<Gym> {
 
   // ---- Training
   const keep = () => { for (const l of run ? [run.mine, run.rival] : []) if (l.model && l.changed) shelf.save(l.model) }, stay = (e: BeforeUnloadEvent) => { e.preventDefault(); keep() }
-  // goes: the one in use goes on learning. Otherwise a new one begins from nothing
-  async function start(goes: boolean) {
+  // goes: the one in use goes on learning. Otherwise a new one begins from nothing. open: run the file that is open in the editor
+  async function start(goes: boolean, open = false) {
     if (run || starting || !able) return
     starting = true; delete trouble[side]; show()
     try {
       if (scoring) { lab.stop(); await job }
       await Promise.all([prepare(), card])
-      const s = side, o = OTHER[s], hand = byHand(s), m = goes && goesOn() ? now(s) : undefined, asked = code ? await editor.ask() : undefined
+      const s = side, o = OTHER[s], hand = byHand(s), m = goes && goesOn() ? now(s) : undefined, asked = code ? await editor.ask(open) : undefined
       if (code && !asked) return
       const trains = asked?.trains ?? true, by = hand || !trains ? ("code" as const) : ("buttons" as const), stage = by === "buttons" ? stageOf(s, m) : undefined, race = !!stage?.together, rule = !!asked?.desk.endsWith("heuristic")
       // What the leaderboard asks for comes from the editor, in both ways
-      const files = stage ? { ...Object.fromEntries((asked?.hand ?? []).map((f) => [f, asked!.files[f]])), ...written(s, [stage]) } : asked!.files, given: Record<string, string | ArrayBuffer> = { ...files }, train = files["train.py"]
+      const files = stage ? { ...editor.papers(s), ...Object.fromEntries((asked?.hand ?? []).map((f) => [f, asked!.files[f]])), ...written(s, [stage]) } : asked!.files, given: Record<string, string | ArrayBuffer> = { ...files }, train = files["train.py"]
       const other = now(o), rival = race && other && races(other) ? other : undefined, args = trains ? ["--minutes", length === Infinity ? "inf" : String(+(length / 60).toFixed(3))] : []
       if (m) given["last.pt"] = m.last!
       if (rival) given["rival.pt"] = rival.last!
@@ -347,10 +360,11 @@ export async function startTrain(lab: Lab): Promise<Gym> {
       const copies = on() === "cpu" && trains && /\blive\.average\(/.test(train) ? cores() : 1, name = m?.name ?? shelf.free(s, by === "code" ? asked!.name : usual(s)), folder = slug(name) || `my-${word(s)}`, gpu = on() === "gpu", script = asked?.script ?? "train.py"
       if (joined) connect(false)
       unfilm(); line = undefined; delete met_[s]; if (trains) shelf.use(s, m?.id ?? ""); if (race) { shelf.use(o, rival?.id ?? ""); delete met_[o] }
-      if (m) Object.assign(m, { score: undefined, error: undefined, place: undefined, each: undefined })
+      const from = m && before(m), before_ = rival && before(rival)
+      for (const x of [m, rival]) if (x) Object.assign(x, { score: undefined, error: undefined, place: undefined, each: undefined })
       editor.runs(s, `$ python models/${s}/${folder}/${script}${args.length ? ` ${args.join(" ")}` : ""}`)
       addEventListener("beforeunload", stay); awake("train", true)
-      const mine = (run = { side: s, by, trains, race, gpu, name, long: length, files, rule, place: stage?.place ?? "", odd: "", begun: performance.now(), stored: -1e9, mine: { side: s, model: m, from: m && before(m), stage, changed: false }, rival: { side: o, model: rival, from: rival && before(rival), stage: stage?.together && { ...stage, plan: stage.together.plan!, against: stage.together.against!, together: { name, plan: stage.plan, against: stage.against as { id: string; name: string; share: number }[] } }, changed: false }, going: undefined as unknown as Going })
+      const mine = (run = { side: s, by, trains, race, gpu, name, long: length, files, rule, place: stage?.place ?? "", odd: "", begun: performance.now(), stored: -1e9, mine: { side: s, model: m, from, stage, changed: false }, rival: { side: o, model: rival, from: before_, stage: stage?.together && { ...stage, plan: stage.together.plan!, against: stage.together.against!, together: { name, plan: stage.plan, against: stage.against as { id: string; name: string; share: number }[] } }, changed: false }, going: undefined as unknown as Going })
       mine.going = begin({ side: s, name: folder, files: given, script, args, gpu, known: lab.known(), panel: panels(), from: FROM, copies }, (n) => { if (run === mine) hear(n) })
       if (by === "buttons" && !race && stage!.against.length === 1) enemyOf(s, stage!.against[0].id!).then((foe) => lab.simple(s, foe)).then((v) => { if (run === mine) { line = { ...v, under: s === "prey" }; repaint() } }, () => {})
     } catch (e) { const why = (e as Error).message; trouble[side] = why === "no" || /fetch|network/i.test(why) ? "The template could not be loaded. Is there a connection?" : why }
@@ -360,23 +374,24 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   // Its names in Python, and here
   const back: Record<string, string> = { rival: OWN, "rival, earlier": OLD, [MINE]: OWN, [BEFORE]: OLD }, unnamed = (r: Run, id: string) => (r.by === "buttons" ? back[id] ?? id : id)
   const joinedTo = (was: Points | undefined, more: Points, at: number) => (was?.length ? thin([...was, ...more.map(([t, v]): [number, number] => [+(t + at).toFixed(1), v])]) : more)
+  const LOST = /not a number/ // a learning rate that is too high ends like this, and nothing brings it back
   function hear(n: News) {
-    const r = run!, s = r.side
+    const r = run!
     if (n.step) editor.tell(n.step === "Training" ? `Running on your ${r.gpu ? "graphics card" : "processor"}` : `${n.step}. The first time this takes a few seconds`)
     if (n.say !== undefined) editor.write(n.say, n.bad ? "c-bad" : "")
     if (n.met) meets(n.met.side === "prey" ? "predator" : "prey", n.met.id, n.met.file as Uint8Array<ArrayBuffer> | undefined)
     if (n.film) take_(JSON.parse(n.film), (n.file as Uint8Array<ArrayBuffer>).buffer)
     if (n.saved) { const l = n.saved === "last.pt" ? r.mine : r.rival; if (l.model && l.changed && !r.odd) l.model.last = (n.file as Uint8Array<ArrayBuffer>).buffer }
-    if (n.info) { const how = JSON.parse(n.info) as Live; editor.numbers(how.numbers); if (n.show) try { learned(n.show, how, n) } catch (e) { const why = (e as Error).message; if (r.by === "buttons" || /too large/.test(why)) { trouble[s] = `${why}. Try a lower learning speed.`; editor.write(why, "c-bad"); r.going.stop(); finish(); return } if (why !== r.odd) editor.write((r.odd = `The lab cannot show this model: ${why}`), "c-bad") } }
+    if (n.info) { const how = JSON.parse(n.info) as Live; editor.numbers(how.numbers); if (n.show) try { learned(n.show, how, n) } catch (e) { const why = (e as Error).message; if (r.by === "buttons" || LOST.test(why)) { r.going.stop(); finish({ over: "", error: LOST.test(why) ? "Its numbers became too large. Try a lower learning speed" : why }); return } if (why !== r.odd) editor.write((r.odd = `The lab cannot show this model: ${why}`), "c-bad") } }
     if (n.over !== undefined) finish(n)
   }
   // It has learned something. This page shows it, and keeps it
   function learned(s: Side, how: Live, n: News) {
     const r = run!, l = s === r.side ? r.mine : r.rival, first = !l.model || !l.changed
     if (n.file) {
-      const bytes = (n.file as Uint8Array<ArrayBuffer>).buffer, { pilot, weights } = lab.read(s, bytes), wide = s === "prey" ? 34 : 328
-      if (!Array.from(pilot.act(new Float32Array(wide), 1)).every(Number.isFinite)) throw new Error("Its numbers became too large")
-      const made = { files: s === r.side ? r.files : undefined, rule: s === r.side && r.rule }
+      const bytes = (n.file as Uint8Array<ArrayBuffer>).buffer, { weights } = lab.read(s, bytes) // it also asks it something: an answer that is no number is an error
+      const { "train.py": _, "model.py": __, "world.py": ___, ...own } = l.model?.files ?? {}, w = r.files["world.py"] // the buttons can write the rival's code when somebody asks for it
+      const made = { files: s === r.side ? r.files : { ...own, ...(w ? { "world.py": w } : {}) }, rule: s === r.side && r.rule }
       if (!l.model) l.model = shelf.add({ side: s, name: s === r.side ? r.name : shelf.free(s, r.by === "buttons" ? usual(s) : `${r.name}-rival`), by: r.by, bytes, weights, ...made })
       else Object.assign(l.model, { bytes, weights, by: r.by, ...made })
       if (l.stage) { l.model.plan = l.stage.plan; l.model.stages = [...(l.from?.stages ?? []), l.stage] }
@@ -390,10 +405,22 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     m.notes = [...(l.from?.notes ?? []), ...(how.notes ?? []).map(([t, w]): [number, string] => [t + at, w])]
     if (n.flown) m.flown = (l.from?.flown ?? 0) + n.flown
     if (n.hits !== undefined) m.hits = n.hits
-    if (l.stage) l.stage.seconds = Math.round(how.seconds)
+    if (l.stage) {
+      l.stage.seconds = Math.round(how.seconds)
+      // When somebody moves the shares on the way, what it says in the end is how it really was
+      const met = (l.met ??= { at: 0, part: {} })
+      for (const [id, v] of Object.entries(how.shares ?? {})) { const k = unnamed(r, id); met.part[k] = (met.part[k] ?? 0) + v * (how.seconds - met.at) }
+      met.at = how.seconds
+      const all = Object.values(met.part).reduce((a, v) => a + v, 0)
+      if (r.moved && all) {
+        l.stage.against = l.stage.against.map((a) => ({ ...a, share: (met.part[a.id!] ?? 0) / all }))
+        const other = (l === r.mine ? r.rival : r.mine).stage?.together
+        if (other) other.against = l.stage.against as typeof other.against
+      }
+    }
     // As older versions they are opponents later on
     if (n.file && m.seconds - (m.past.at(-1)?.at ?? at) > Math.max(8, how.seconds / 8, r.long === Infinity ? 0 : r.long / 12)) shelf.remember(m)
-    if (n.file && performance.now() - r.stored > 10000) { r.stored = performance.now(); keep() }
+    if (n.file && performance.now() - r.stored > Math.min(60, Math.max(10, how.seconds / 10)) * 1000) { r.stored = performance.now(); keep() }
     if (r.by === "buttons" && how.shares && foes.how() !== "set") foes.now(s, Object.fromEntries(Object.entries(how.shares).map(([id, v]) => [unnamed(r, id), v])))
     // Whoever is watched right now flies with what it has just learned
     if (n.file && (s === side || seen[side] === OWN || seen[side] === "rival")) lab.stage.renew(s, theirs(m))
@@ -419,16 +446,16 @@ export async function startTrain(lab: Lab): Promise<Gym> {
       const bytes = (n.file as Uint8Array<ArrayBuffer>).buffer, { weights } = lab.read(s, bytes)
       if (r.mine.model) Object.assign(r.mine.model, { bytes, weights }); else r.mine.model = shelf.add({ side: s, name: r.name, by: r.by, bytes, weights, files: r.files, rule: r.rule, seconds: (performance.now() - r.begun) / 1000 })
       r.mine.changed = true
-    } catch (e) { why = `This model.onnx cannot be used: ${(e as Error).message}` }
+    } catch (e) { why = LOST.test((e as Error).message) ? "Its numbers became too large. Try a lower learning speed" : `This model.onnx cannot be used: ${(e as Error).message}` }
     run = undefined; removeEventListener("beforeunload", stay); awake("train", false); editor.runs(undefined); foes.now()
-    for (const l of ls) if (l.model) { l.model.live = false; l.model.left = undefined; if (l.changed) { shelf.remember(l.model); shelf.save(l.model) } }
-    if (why) { trouble[s] = r.by === "buttons" ? `That did not work: ${why}` : "Your code stopped with an error. The editor shows where"; editor.wrong(why, s) }
+    for (const l of ls) if (l.model) { l.model.live = false; l.model.left = undefined; if (l.changed) { shelf.remember(l.model); shelf.save(l.model) } else if (l.from) Object.assign(l.model, l.from) } // it is still what it was
+    if (why) { trouble[s] = r.by === "buttons" || /^Its numbers/.test(why) ? `That did not work: ${why.replace(/\.$/, "")}.` : "Your code stopped with an error. The editor shows where"; editor.wrong(why, s) }
     else if (!n) editor.tell(r.mine.changed ? "Stopped. What it learned until then is kept" : "Stopped", false, s)
     else editor.tell(`Done in ${took}${r.mine.model || !r.trains ? "" : ". It wrote no model.onnx"}`, false, s)
     if (trouble[s] && r.mine.changed) trouble[s] += " What it learned until then is kept."
     show(); if (r.trains) preview()
     setTimeout(warm, 2500)
-    if (r.trains && !why) for (const l of ls) if (l.model && l.changed && (l === r.mine || r.by === "buttons")) await score(l.model)
+    if (r.trains && !why) for (const l of ls) if (!run && !starting && l.model && l.changed && (l === r.mine || r.by === "buttons")) await score(l.model)
   }
   slept(() => { if (run) editor.write("Your browser paused this tab in the background. It goes on now", "c-note") })
   addEventListener("pagehide", () => stop(true)) // what it has learned is kept. Whoever comes back finds it there
@@ -448,7 +475,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   }
   go.addEventListener("click", () => (run ? stop() : start(goesOn())))
   anew.addEventListener("click", () => start(false))
-  quick.addEventListener("click", () => (run ? stop() : start(false)))
+  quick.addEventListener("click", () => (run ? stop() : start(false, true)))
   title.addEventListener("change", () => { const m = now(), name = title.value.trim(); if (m && name) { m.name = name; shelf.save(m); hand(m).then(show) } })
   after[0].addEventListener("click", () => hand().then(() => lab.watch(side)))
   after[1].addEventListener("click", () => hand().then(() => lab.compare(side)))
@@ -464,7 +491,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   function folder(m: Model) {
     const id = slug(m.name) || `my-${word(m.side)}`, a = el("a") as HTMLAnchorElement, files: Record<string, string> = { ...m.files }
     if (m.by === "buttons") {
-      Object.assign(files, program(m.side, { stages: m.stages, panel: panels(), base: base[m.side]!, world: m.files!["world.py"] }))
+      Object.assign(files, program(m.side, { stages: m.stages, panel: panels(), base: base[m.side]!, world: world_(m) }))
       files["method.md"] ??= method(m) // unless they wrote it themselves
       files["card.json"] ??= JSON.stringify({ name: m.name, author: $<HTMLInputElement>("t-author").value.trim() || "Your name", github: $<HTMLInputElement>("t-github").value.trim().replace(/^.*\//, "").replace(/^@/, ""), kind: "learned", method: "PPO, two layers", about: "Trained in the browser" }, null, 2) + "\n"
     }
@@ -472,7 +499,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     a.download = `${id}.zip`; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   }
-  for (const id of ["t-save", "c-folder"]) $(id).addEventListener("click", async () => { const m = now(); if (!m?.files) return; try { await prepare(); folder(m) } catch { say("The template could not be loaded. Is there a connection?") } })
+  for (const id of ["t-save", "c-folder"]) $(id).addEventListener("click", async () => { const m = now(); if (!m || !hasCode(m)) return; try { await prepare(); folder(m) } catch { say("The template could not be loaded. Is there a connection?") } })
 
   // ---- A training somewhere else on this computer: python/live.py tells how it goes, and hands over its newest model
   type State = "off" | "looking" | "on" | "done" | "lost"
@@ -487,7 +514,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   }
   const linked = (id: string, s: Side) => shelf.list(s).find((m) => m.run === id)
   async function listen(mine: number) {
-    let ended = false
+    let ended = false, news = false // news: more than numbers has changed
     try {
       // The first time, the browser may ask the visitor whether this page may reach their computer: leave them time to answer
       const got = await fetch(PORT, { cache: "no-store", signal: AbortSignal.timeout(met ? 4000 : 60000) })
@@ -501,12 +528,12 @@ export async function startTrain(lab: Lab): Promise<Gym> {
         if (!m || m.version !== t.version) {
           const bytes = await (await fetch(`${PORT}${s}.onnx`, { cache: "no-store", signal: AbortSignal.timeout(20000) })).arrayBuffer(), { weights } = lab.read(s, bytes)
           if (mine !== turns) return
-          if (m) Object.assign(m, { bytes, weights, version: t.version }); else m = shelf.add({ side: s, name: shelf.free(s, String(t.name).slice(0, 30)), by: "link", bytes, weights, run: told.id, version: t.version })
+          if (m) Object.assign(m, { bytes, weights, version: t.version }); else m = shelf.add({ side: s, name: shelf.free(s, String(t.name).slice(0, 30)), by: "link", bytes, weights, run: told.id, version: t.version }), news = true
           m.live = true
           if (now(s) === m && s === side) lab.stage.renew(s, theirs(m))
         }
         Object.assign(m, { curve: t.points.filter((p) => p.every(Number.isFinite)), lines: t.each ?? {}, notes: t.notes ?? [], seconds: +t.seconds, left: t.left === null ? undefined : Math.max(0, +t.left), live: !t.done })
-        if (t.done) shelf.save(m)
+        if (t.done) { shelf.save(m); news = true }
       }
       const all = told.numbers ?? on.map((s) => told.models[s]!.numbers).find(Boolean)
       if (all) editor.numbers(all)
@@ -517,7 +544,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
         const names = on.map((s) => String(told.models[s]!.name).slice(0, 30)).join(" and ")
         if (ended) joined = false
         link(ended ? "done" : "on", ended ? `${names} has finished` : `Connected to ${names}`, ended ? "This is its last model." : NEW)
-        if (fresh) { met = told.id; if (!on.includes(side)) turnTo(on[0]); else preview() }
+        if (fresh) { news = true; met = told.id; if (!on.includes(side)) turnTo(on[0]); else preview() }
       } else link("on", "Connected", told.sky ? "You see its world here." : "Waiting for its first model.")
     } catch (e) {
       if (mine !== turns) return
@@ -528,7 +555,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
       else link("looking", LOOKS, ++silent < 5 ? ASKING : "Nothing found yet. Is it running? Safari never allows this: open the file instead.")
     }
     if (ended) { joined = false; turns++; remembers(false) }
-    if (scoring) { facts(); repaint() } else show()
+    if (scoring || !(news || ended)) { facts(); repaint() } else show()
     // The last model counts, also when an earlier one was scored on the way
     if (ended) { const m = now(); if (m?.by === "link" && (m.score === undefined || / after /.test(m.place ?? ""))) score(m) }
     if (!ended) setTimeout(() => { if (mine === turns) listen(mine) }, 2000)
@@ -547,6 +574,11 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   let touched = false
   for (const e of ["pointerover", "pointerdown", "focusin"]) for (const box of [document.querySelector(".gym > .plan")!, $("t-ide")]) box.addEventListener(e, () => { if (!touched) { touched = true; warm() } })
   const warm = () => card.then(() => { if (!run && !starting && !$("view-train").hidden) ready(touched && on() === "cpu" ? cores() : 1) })
+  // Whoever goes somewhere else for some minutes does not need them, and they take a lot of memory
+  let away = 0
+  const gone_ = () => document.hidden || $("view-train").hidden
+  setInterval(() => { if (!gone_()) away = 0; else if (++away === 3 && !run && !starting) rest() }, 60000)
+  document.addEventListener("visibilitychange", () => { if (!gone_() && away > 2) { away = 0; warm() } })
   const free = async () => { if (run) throw new Error("Please stop the training first"); if (scoring) { lab.stop(); await job } }
   const gym: Gym = {
     turn: turn_, look() { preview(); setTimeout(warm, 600) },

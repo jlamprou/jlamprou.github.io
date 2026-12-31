@@ -1,0 +1,2 @@
+# A shell does not understand the line endings of Windows
+*.sh text eol=lf

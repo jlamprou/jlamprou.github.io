@@ -11,9 +11,8 @@ export type Host = {
   go(): void
   edited(): void // the first change by hand, or the last one is gone
 }
-export type Editor = ReturnType<typeof startCode>
 const FILES = ["model.py", "train.py", "method.md", "card.json"] as const, DRAFT = "flock-code"
-export type Desk = Side | `${Side}-heuristic` // the same names as the folders with the templates
+type Desk = Side | `${Side}-heuristic` // the same names as the folders with the templates
 type File = string // one of these four, or a file of their own
 // Something to begin with. What each one is stands in the first line of its file
 const RECIPES = ["leaderboard", "harder", "hardest", "arms-race", "worlds", "fading"], PLACES = ["physics", "wind", "trees", "night", "round", "ring", "tired"]
@@ -251,18 +250,20 @@ export function startCode(host: Host) {
       panes.forEach((p) => (p.box.querySelector<HTMLElement>(".glow")!.hidden = true))
       out.replaceChildren(); recent = []; clean(); write(line, "c-note")
     },
-    // What would run now. Another script can be run too, when it says so itself: world.py shows the world
-    async ask() {
+    // What would run now. open: the script that is open, when it says itself that it can be run: world.py shows the world
+    async ask(open: boolean) {
       await show()
       const desk = at(), files = Object.fromEntries(kept(desk).map((f) => [f, text(desk, f)])) as Record<File, string>
       if (!files["train.py"]) return undefined
-      const script = file.endsWith(".py") && file !== "model.py" && /__name__\s*==\s*["']__main__/.test(files[file] ?? "") ? file : "train.py"
+      const script = open && file.endsWith(".py") && file !== "model.py" && /__name__\s*==\s*["']__main__/.test(files[file] ?? "") ? file : "train.py"
       return { desk, name: drafts[desk].name, files, hand: Object.keys(drafts[desk].files), script, trains: script === "train.py" }
     },
     resumes: (s: Side) => /--resume/.test(text(s, "train.py")), // can it go on from a last.pt?
     // What was changed by hand, for the note next to the buttons
     changed: (s: Side) => ["train.py", "model.py"].filter((f) => { const d = drafts[s].files[f]; return d !== undefined && d !== base[s][f] }),
     world: (s: Side) => drafts[s].files["world.py"],
+    // What the leaderboard asks for, if they wrote it themselves
+    papers: (s: Side) => Object.fromEntries(["method.md", "card.json"].flatMap((f) => (drafts[s].files[f] === undefined ? [] : [[f, drafts[s].files[f]!]]))),
     // The numbers of a world. Whatever they wrote themselves stays
     async numbered(numbers: Record<string, number>) {
       await show()
@@ -274,8 +275,17 @@ export function startCode(host: Host) {
     async open(s: Side, rule: boolean, files: Record<string, string>, name: string) {
       const desk: Desk = rule ? `${s}-heuristic` : s
       kinds.forEach((r) => (r.checked = r.value === (rule ? "heuristic" : "learned"))); file = rule ? "model.py" : "train.py"; await show()
+      // It did not learn in the world that they are writing. That one is kept, by another name
+      const world = drafts[desk].files["world.py"]
+      let moved = ""
+      if (world !== undefined && world !== files["world.py"]) {
+        let n = 1
+        do moved = `my-world${n > 1 ? `-${n}` : ""}.py`; while (drafts[desk].files[moved] !== undefined && drafts[desk].files[moved] !== world && ++n)
+        drafts[desk].files[moved] = world; delete drafts[desk].files["world.py"]
+        panes.get(`${desk}/world.py`)?.box.remove(); panes.delete(`${desk}/world.py`); store()
+      }
       for (const [f, t] of Object.entries(files)) if (text(desk, f) !== t) await fill(desk, f, t)
-      await show(); tell(`This is the code of ${name}. Ctrl+Z brings yours back`)
+      await show(); tell(`This is the code of ${name}. Ctrl+Z brings yours back${moved ? `. Your world.py is now called ${moved}` : ""}`)
     },
   }
 }

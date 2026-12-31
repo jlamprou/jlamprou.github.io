@@ -1,16 +1,18 @@
 import { match, type Pilot, type Side } from "../bench/play"
 import { Model } from "../bench/onnx"
 import { Arena, FACTS, OWN, PREDATOR_OBS, PREY_OBS, WATCHED, type Rules } from "../bench/engine"
+import { exactly } from "../bench/quick"
 import { answer, flier, rule, studies } from "./lab-study"
 // Plays next to the page, so that the page stays smooth: whole matches, or the next two seconds of one
 export type Flyer = { rule?: string; file?: ArrayBuffer }
 export type Task = { id: number; rules: Rules; seed: number; seconds: number; prey: Flyer; predator: Flyer }
 export type Moment = { round: number; rules: Rules; pos: Float32Array; vel: Float32Array; falcon: Arena["falcon"] } // round: which match
 export type Ask = Moment & { step: number; side: Side; who: number; target: number }
-export type Future = { path: [number, number][]; other: [number, number][]; caught?: number; catches: { x: number; y: number; k: number }[] } // caught: after how many steps
+type Future = { path: [number, number][]; other: [number, number][]; caught?: number; catches: { x: number; y: number; k: number }[] } // caught: after how many steps
 export type Told = { round: number; step: number; side: Side; who: number; futures: Future[] }
 export type Painted = { round: number; kind: Uint8Array }
-export const AHEAD = 40 // steps, two seconds
+const AHEAD = 40 // steps, two seconds
+exactly()
 const pilot = (f: Flyer, side: Side): Pilot => (f.rule ? rule(side, f.rule) : flier(new Model(f.file!), side))
 const tell = postMessage as (m: unknown) => void
 let cast: Partial<Record<Side, Pilot>> | undefined, study: ReturnType<typeof studies> | undefined

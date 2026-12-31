@@ -599,12 +599,14 @@ async function lab(board: Board, live: boolean) {
   // ---- Measuring: whole matches in the background, like those of the judge, but from the practice starts: its own are secret
   function measure(tasks: Omit<Task, "id">[], tick: (n: number) => void, stopper?: (halt: (why: Error) => void) => void) {
     return new Promise<Result[]>((yes, no) => {
-      const crew = Array.from({ length: Math.min(tasks.length, clamp((navigator.hardwareConcurrency || 4) - 2, 1, 6)) }, () => new Worker(new URL("./lab-worker.ts", import.meta.url), { type: "module" })), out: Result[] = []
+      const crew = Array.from({ length: Math.min(tasks.length, clamp((navigator.hardwareConcurrency || 4) - 2, 1, 8)) }, () => new Worker(new URL("./lab-worker.ts", import.meta.url), { type: "module" })), out: Result[] = []
+      // Networks take much longer than rules. They go first, so that nobody waits for the last one
+      const heavy = (t: Omit<Task, "id">) => Number(!!t.prey.file) * 2 + Number(!!t.predator.file), queue = tasks.map((t, id) => ({ ...t, id })).sort((a, b) => heavy(b) - heavy(a))
       let next = 0, n = 0
       const stop = () => crew.forEach((w) => w.terminate())
       stopper?.((why) => { stop(); no(why) })
       for (const w of crew) {
-        const go = () => { if (next < tasks.length) w.postMessage({ ...tasks[next], id: next++ }) }
+        const go = () => { if (next < queue.length) w.postMessage(queue[next++]) }
         w.onerror = () => { stop(); no(new Error("The matches could not run")) }
         w.onmessage = ({ data }) => { if (data.error) { stop(); no(new Error(data.error)); return } out[data.id] = data.result; tick(++n); if (n === tasks.length) { stop(); yes(out) } else go() }
         go()

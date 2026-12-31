@@ -26,11 +26,13 @@ class Module:
         if "_modules" not in self.__dict__:
             raise AttributeError("Call super().__init__() first, before anything is put into the module")
         for box, kind in ((self._parameters, Parameter), (self._modules, Module)):
-            box.pop(name, None)
-            if isinstance(v, kind):
-                self.__dict__.pop(name, None)
+            if isinstance(v, kind):  # it keeps its place among the others, as in PyTorch
+                for other in (self._parameters, self._modules, self._buffers, self.__dict__):
+                    if other is not box:
+                        other.pop(name, None)
                 box[name] = v
                 return
+            box.pop(name, None)
         if name in self._buffers:
             self._buffers[name] = v
         else:
@@ -82,6 +84,8 @@ class Module:
             raise RuntimeError(f"Error(s) in loading state_dict: missing {sorted(mine.keys() - state.keys())}, unexpected {sorted(state.keys() - mine.keys())}")
         for n, v in state.items():
             if n in mine:
+                if mine[n].shape != v.shape:
+                    raise RuntimeError(f"Error(s) in loading state_dict: size mismatch for {n}: {tuple(v.shape)} instead of {tuple(mine[n].shape)}")
                 mine[n].data[...] = v.data
 
     def train(self, mode=True):
