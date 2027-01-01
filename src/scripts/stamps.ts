@@ -1,3 +1,4 @@
+import { peregrine } from "./birds"
 // Everything that flies is a stamp: a small picture that is put on the sky somewhere, turned and stretched. A list of
 // them goes to the graphics card, which puts them all on the sky in one go. The sky and its birds have to be one
 // picture: a second one that covers the whole screen, even an empty one, makes browsers drop half of theirs while scrolling.
@@ -5,6 +6,9 @@
 export const VALUES = 12, MOST = 1600
 // The kinds of stamps: a piece of the sheet, a bar with a soft edge, a ring
 export const PIECE = 0, BAR = 1, RING = 2
+
+// The sky, and with it the stamps, may be drawn in a worker, where there is no page
+const blank = () => (typeof document === "undefined" ? new OffscreenCanvas(1, 1) : document.createElement("canvas")) as HTMLCanvasElement
 
 export class Stamps {
   data = new Float32Array(VALUES * MOST)
@@ -14,13 +18,24 @@ export class Stamps {
   height = 1
   veil = 0 // how much of them can be seen
   gold = [1, 0.77, 0.43]
-  // The small pictures. One corner is kept free for the falcon, which is drawn anew every time
-  sheet = document.createElement("canvas")
+  // The small pictures. One corner is kept free for the falcon: it has too many shapes for the sheet, so it is drawn anew every time
+  sheet: HTMLCanvasElement | ImageBitmap = blank()
   drawn = 0 // counts up when the sheet changes
-  falcon = document.createElement("canvas")
+  falcon = blank()
   corner = [0, 0]
+  span = 1 // how large that corner is
+  pose = [1, 0, 1, 0, 0, 0] // how it flies: its length as a vector, which side is up, the wings, how far it dives, and whether it is dark
 
   clear() { this.count = 0; this.version++ }
+  private pen?: CanvasRenderingContext2D
+  drawFalcon() {
+    const pen = (this.pen ??= this.falcon.getContext("2d", { willReadFrequently: true })!), [ax, ay, flat, angle, tuck, dark] = this.pose, half = this.span / 2
+    if (this.falcon.width !== this.span) this.falcon.width = this.falcon.height = this.span
+    pen.resetTransform()
+    pen.clearRect(0, 0, this.span, this.span)
+    pen.setTransform(ax, ay, ay * flat, -ax * flat, half, half)
+    peregrine(pen, angle, tuck, !!dark)
+  }
   // The middle, half of the length as a vector, the height as a share of the length (negative: upside down), what
   // to show, how solid, and behind which land it can be: nothing (0), the near trees, or all hills but the farthest
   add(x: number, y: number, ax: number, ay: number, flat: number, a: number, b: number, c: number, d: number, alpha: number, kind = PIECE, behind = 0) {
@@ -92,6 +107,7 @@ export function stamper(gl: WebGL2RenderingContext, { made, at }: Program, unit:
     if (!list.count || list.veil < 0.004) return
     if (list.version !== version) {
       version = list.version
+      list.drawFalcon()
       gl.activeTexture(gl.TEXTURE0 + unit)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
       if (drawn !== list.drawn) { drawn = list.drawn; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, list.sheet); gl.generateMipmap(gl.TEXTURE_2D) }
@@ -125,6 +141,7 @@ export function handStamper(canvas: HTMLCanvasElement) {
     if (canvas.height !== list.height) canvas.height = list.height
     g.resetTransform()
     g.clearRect(0, 0, list.width, list.height)
+    list.drawFalcon()
     const gold = `rgb(${list.gold.map((v) => Math.round(v * 255)).join(" ")})`
     for (let i = 0; i < list.count; i++) {
       const [x, y, ax, ay, flat, a, b, c, d, alpha, kind] = list.data.subarray(i * VALUES, (i + 1) * VALUES)

@@ -1,6 +1,6 @@
 import records from "../data/records.json"
 import { DASH_WAIT, DT, FALCON_WEIGHTS, H, Sky, WEIGHTS } from "./hunt-sim"
-import { beating, peregrine, starling } from "./birds"
+import { beating, starling } from "./birds"
 import { awake, scenery } from "./sky"
 import { BAR, handStamper, RING } from "./stamps"
 import { startBrains } from "./brains"
@@ -158,7 +158,7 @@ export async function startHunt(signal: AbortSignal) {
   }
 
   // Every wing position is drawn once, and so are the feathers and the +1. Below them is room for the falcon
-  const FLAPS = 21, LOW = -0.62, HIGH = 1.1, { sheet, falcon } = stamps, pen = sheet.getContext("2d")!, own = falcon.getContext("2d", { willReadFrequently: true })!
+  const FLAPS = 21, LOW = -0.62, HIGH = 1.1, sheet = stamps.sheet as HTMLCanvasElement, pen = sheet.getContext("2d")!
   let cell = 0, quill = 0, plus = 0, below = 0, key = ""
   sheet.addEventListener("contextrestored", () => { key = "" }, { signal }) // after a graphics reset
   function prepare(size: number, hunter: number) {
@@ -170,9 +170,9 @@ export async function startHunt(signal: AbortSignal) {
     quill = Math.ceil(scale * 0.038 * 2.2)
     plus = Math.ceil(Math.max(18 * Math.min(2, devicePixelRatio), scale * 0.075))
     below = cell * TINTS
-    falcon.width = falcon.height = Math.ceil(hunter * 4.4)
-    sheet.width = Math.max(cell * FLAPS, quill * 2 + plus * 2 + falcon.width + 8)
-    sheet.height = below + Math.max(quill, plus * 2, falcon.height)
+    const span = stamps.span = Math.ceil(hunter * 4.4)
+    sheet.width = Math.max(cell * FLAPS, quill * 2 + plus * 2 + span + 8)
+    sheet.height = below + Math.max(quill, plus * 2, span)
     stamps.corner = [quill * 2 + plus * 2 + 8, below]
     for (let f = 0; f < FLAPS; f++) for (let t = 0; t < TINTS; t++) {
       pen.setTransform(size, 0, 0, size, (f + 0.5) * cell, (t + 0.5) * cell)
@@ -253,15 +253,11 @@ export async function startHunt(signal: AbortSignal) {
       const x0 = X(...path[i - 1]), y0 = Y(...path[i - 1]), x1 = X(...path[i]), y1 = Y(...path[i]), wide = (scale * 0.008 * i) / path.length, long = Math.hypot(x1 - x0, y1 - y0) / 2
       if (long > 0.01) stamps.add((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (wide + 1) / long, wide, wide + 1, 0, 0, (i / path.length) * (f.dash > 0 ? 0.8 : 0.3), BAR)
     }
-    // The falcon has too many shapes for the sheet: it is drawn anew each time, on its own small canvas
     tuck += ((f.dash > 0 ? 1 : 0) - tuck) * nearer(f.dash > 0 ? 0.3 : 0.1)
     roll = upright(roll, f.vx || 1, f.vy)
     stand(fx, fy, f.vx || 1, f.vy, small * 2.6, roll)
-    const half = falcon.width / 2
-    own.resetTransform()
-    own.clearRect(0, 0, half * 2, half * 2)
-    own.setTransform(ax, ay, ay * flat, -ax * flat, half, half)
-    peregrine(own, Math.sin(now / 900) > -0.2 ? beating(now / 100) : 0.16, tuck, dark)
+    const half = stamps.span / 2
+    stamps.pose = [ax, ay, flat, Math.sin(now / 900) > -0.2 ? beating(now / 100) : 0.16, tuck, +dark]
     stamps.add(X(fx, fy), Y(fx, fy), half, 0, -1, stamps.corner[0], stamps.corner[1], half * 2, half * 2, 1)
   }
 
