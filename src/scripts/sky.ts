@@ -8,7 +8,7 @@ import { Stamps, VALUES } from "./stamps"
 // What the birds need to know to be part of this scene is in View. The other way round, stamps is what the sky has to draw
 // of them, and fly asks them for something new. If there is no sky to draw them on, stage says so, and alone sends them off by themselves
 export const scenery: {
-  look?: View["look"]; light: [number, number]; rise: number; game?: boolean; building?: Promise<void>
+  look?: View["look"]; light: [number, number]; rise: number; shown?: boolean; game?: boolean; building?: Promise<void>
   stamps: Stamps; stage: Promise<boolean>; fly?: (now: number) => boolean; alone?: () => void
 } = { light: [0.74, 0.76], rise: 0, stamps: new Stamps(), stage: Promise.resolve(false) }
 
@@ -66,11 +66,12 @@ export function startSky(place: HTMLCanvasElement) {
   const told = ({ look, light, rise }: View) => { scenery.look = look; scenery.light = light; scenery.rise = rise }
   const shared = {
     told, staged: (view: View) => { told(view); staged(true) },
-    none() { scenery.stage = Promise.resolve(false); staged(false); scenery.alone?.() },
+    none() { scenery.stage = Promise.resolve(false); staged(false); scenery.shown = true; scenery.alone?.() },
     // The page waits for every canvas in it, so the sky only takes its place once it can be drawn
     ready() {
       if (!canvas.isConnected) { place.replaceWith(canvas); void canvas.offsetWidth }
       canvas.classList.add("on")
+      scenery.shown = true
       setTimeout(() => root.style.setProperty("--sky", "none"), 1500)
     },
     lost: () => canvas.classList.remove("on"),
@@ -92,7 +93,7 @@ export function startSky(place: HTMLCanvasElement) {
   const { stamps } = scenery
   // Lists that have been drawn come back to be filled again. With two on their way there is no need for more
   const lists = [1, 2].map(() => new Float32Array(stamps.data.length))
-  let drawn = 0, flying = false, frame = 0, late = false, early: HTMLCanvasElement | undefined
+  let drawn = 0, flying = false, frame = 0, late = false, early: HTMLCanvasElement | undefined, shown: HTMLCanvasElement | undefined
   function send() {
     const data = lists.pop()
     late = !data // it follows as soon as a list is back
@@ -117,18 +118,27 @@ export function startSky(place: HTMLCanvasElement) {
   // not wait for that: they start on a canvas of their own that does without the graphics card, and then join the sky
   function first() {
     const birds = document.getElementById("birds") as HTMLCanvasElement
-    early = birds.cloneNode() as HTMLCanvasElement
+    shown?.remove()
+    shown = early = birds.cloneNode() as HTMLCanvasElement
     birds.after(early)
     ;(stamps.sheet as HTMLCanvasElement).getContext("2d", { willReadFrequently: true })
-    const off = early.transferControlToOffscreen()
-    ask({ early: off }, [off])
+    ask({ early: true })
+  }
+  function show(picture: ImageBitmap) {
+    if (!shown) return picture.close()
+    if (shown.width !== picture.width || shown.height !== picture.height) { shown.width = picture.width; shown.height = picture.height }
+    shown.getContext("bitmaprenderer")!.transferFromImageBitmap(picture)
   }
   // For a moment they are in both pictures, in the same places, while the first one fades away
   function join() {
-    const gone = early
+    early?.classList.remove("on")
     early = undefined
-    gone?.classList.remove("on")
-    setTimeout(() => { gone?.remove(); if (!early) ask({ early: null }) }, 700)
+    setTimeout(() => {
+      if (early) return // again already, after a graphics reset
+      shown?.remove()
+      shown = undefined
+      ask({ early: false })
+    }, 700)
   }
   const roll = () => {
     const on = (!paused() || !!scenery.game) && !document.hidden
@@ -140,6 +150,7 @@ export function startSky(place: HTMLCanvasElement) {
       lists.push(data.back)
       if (late) send()
     }
+    else if (data.birds) show(data.birds)
     else if (data.told) told(data.told)
     else if (data.able) {
       const off = canvas.transferControlToOffscreen()
@@ -148,7 +159,7 @@ export function startSky(place: HTMLCanvasElement) {
       roll()
     } else if (data.able === false) { painter.terminate(); here() }
     else if (data.staged) { shared.staged(data.staged); early?.classList.add("on") }
-    else if (data.none) { cancelAnimationFrame(frame); frame = -1; early?.remove(); shared.none() }
+    else if (data.none) { cancelAnimationFrame(frame); frame = -1; shown?.remove(); shown = early = undefined; shared.none() }
     else if (data.ready) shared.ready()
     else if (data.lost) shared.lost()
     else if (data.hold) first()

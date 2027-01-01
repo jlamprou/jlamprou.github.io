@@ -5,15 +5,17 @@ import { handStamper, Stamps } from "./stamps"
 // The birds of one picture: the list, and the sheet they are on if it is a new one
 export type Birds = Pick<Stamps, "count" | "width" | "height" | "veil" | "gold" | "corner" | "span" | "pose"> & { data: Float32Array<ArrayBuffer>; sheet?: ImageBitmap }
 export type Ask = { canvas?: OffscreenCanvas; world?: Partial<World>; memory?: Memory; birds?: Birds; none?: boolean
-  early?: OffscreenCanvas | null } // for the birds while the sky cannot be drawn yet, and null when it can
+  early?: boolean } // whether the birds are needed as pictures too, because the sky cannot be drawn yet
 export type Told = {
   able?: boolean; staged?: View; told?: View; none?: true; ready?: true; lost?: true; hold?: boolean; sharp?: number; picture?: Parameters<Host["picture"]>[0]
+  birds?: ImageBitmap // painted early
   back?: Float32Array<ArrayBuffer> // a list of birds that has been drawn, to be filled again
 }
 const tell = postMessage as (m: Told, move?: Transferable[]) => void
 const stamps = new Stamps()
 let painter: ReturnType<typeof paintSky> | undefined, next: Birds | undefined, paused = false, rise = 0
-let early: ReturnType<typeof handStamper> | undefined, painted = false, waiting = false
+const sheet = new OffscreenCanvas(1, 1), paint = handStamper(sheet, true)
+let early = false, painted = false, waiting = false
 const nobody = new Stamps()
 
 // The newest birds are the ones to draw
@@ -41,16 +43,22 @@ const host: Host = {
   staged: (view) => tell({ staged: view }), told: (view) => { rise = view.rise; tell({ told: view }) }, none: () => tell({ none: true }), ready: () => tell({ ready: true }), lost: () => tell({ lost: true }),
   sharp: (sharp) => tell({ sharp }), picture: (picture) => tell({ picture }),
 }
-addEventListener("message", ({ data: { canvas, world, memory, birds, none, early: own } }: MessageEvent<Ask>) => {
+addEventListener("message", ({ data: { canvas, world, memory, birds, none, early: also } }: MessageEvent<Ask>) => {
   if (canvas) { paused = world!.paused!; painter = paintSky(canvas, world as World, host, memory!) } else if (world) { paused = world.paused ?? paused; painter!.change(world) }
-  if (own !== undefined) early = own ? handStamper(own, true) : undefined
+  early = also ?? early
   if (none) host.fly = undefined // nobody flies: the sky goes on by itself
   if (birds) {
     // A sheet must not get lost when newer birds come before these are drawn
     if (next) { birds.sheet ??= next.sheet; tell({ back: next.data }, [next.data.buffer]) }
     next = birds
     host.fly = fly
-    if (early) { painted = take(); early(stamps, rise) }
+    // The page shows them. Given the canvas itself, Firefox sometimes waits ten seconds for its next picture
+    if (early) {
+      painted = take()
+      paint(stamps, rise)
+      const picture = sheet.transferToImageBitmap()
+      tell({ birds: picture }, [picture])
+    }
     if (paused) { fly(); painter!.wake() }
   }
 })
