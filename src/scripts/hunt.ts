@@ -402,7 +402,7 @@ export async function startHunt(signal: AbortSignal) {
 
   scenery.alone = () => {
     scenery.fly = undefined
-    paint = handStamper(canvas)
+    paint = handStamper(canvas, false)
     canvas.classList.add("on")
     back()
   }

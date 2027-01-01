@@ -92,7 +92,7 @@ export function startSky(place: HTMLCanvasElement) {
   const { stamps } = scenery
   // Lists that have been drawn come back to be filled again. With two on their way there is no need for more
   const lists = [1, 2].map(() => new Float32Array(stamps.data.length))
-  let drawn = 0, flying = false, frame = 0, late = false, built = () => {}
+  let drawn = 0, flying = false, frame = 0, late = false, early: HTMLCanvasElement | undefined
   function send() {
     const data = lists.pop()
     late = !data // it follows as soon as a list is back
@@ -102,7 +102,7 @@ export function startSky(place: HTMLCanvasElement) {
     if (drawn !== stamps.drawn) {
       drawn = stamps.drawn
       const sheet = stamps.sheet as HTMLCanvasElement, copy = new OffscreenCanvas(sheet.width, sheet.height)
-      copy.getContext("2d")!.drawImage(sheet, 0, 0)
+      copy.getContext("2d", { willReadFrequently: !!early })!.drawImage(sheet, 0, 0)
       move.push(birds.sheet = copy.transferToImageBitmap())
     }
     ask({ birds }, move)
@@ -112,6 +112,23 @@ export function startSky(place: HTMLCanvasElement) {
     if (flying && !scenery.fly) ask({ none: true })
     flying = !!scenery.fly
     if (lists.length && scenery.fly?.(now)) send()
+  }
+  // Firefox goes on preparing the land further down after the first picture, and draws nothing else meanwhile. The birds need
+  // not wait for that: they start on a canvas of their own that does without the graphics card, and then join the sky
+  function first() {
+    const birds = document.getElementById("birds") as HTMLCanvasElement
+    early = birds.cloneNode() as HTMLCanvasElement
+    birds.after(early)
+    ;(stamps.sheet as HTMLCanvasElement).getContext("2d", { willReadFrequently: true })
+    const off = early.transferControlToOffscreen()
+    ask({ early: off }, [off])
+  }
+  // For a moment they are in both pictures, in the same places, while the first one fades away
+  function join() {
+    const gone = early
+    early = undefined
+    gone?.classList.remove("on")
+    setTimeout(() => { gone?.remove(); if (!early) ask({ early: null }) }, 700)
   }
   const roll = () => {
     const on = (!paused() || !!scenery.game) && !document.hidden
@@ -130,12 +147,12 @@ export function startSky(place: HTMLCanvasElement) {
       awake = send
       roll()
     } else if (data.able === false) { painter.terminate(); here() }
-    else if (data.staged) shared.staged(data.staged)
-    else if (data.none) { cancelAnimationFrame(frame); frame = -1; shared.none() }
+    else if (data.staged) { shared.staged(data.staged); early?.classList.add("on") }
+    else if (data.none) { cancelAnimationFrame(frame); frame = -1; early?.remove(); shared.none() }
     else if (data.ready) shared.ready()
     else if (data.lost) shared.lost()
-    else if (data.hold) scenery.building = new Promise((done) => { built = done })
-    else if (data.hold === false) { scenery.building = undefined; built() }
+    else if (data.hold) first()
+    else if (data.hold === false) join()
     else if (data.sharp) shared.sharp(data.sharp)
     else if (data.picture) shared.picture(data.picture)
   }

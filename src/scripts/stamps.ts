@@ -133,20 +133,23 @@ export function stamper(gl: WebGL2RenderingContext, { made, at }: Program, unit:
   }
 }
 
-// The same without the graphics card's help, for browsers that cannot draw the sky
-export function handStamper(canvas: HTMLCanvasElement) {
-  const g = canvas.getContext("2d")!
-  return (list: Stamps) => {
-    if (canvas.width !== list.width) canvas.width = list.width
-    if (canvas.height !== list.height) canvas.height = list.height
+// The same without the graphics card's help, for browsers that cannot draw the sky, or not yet
+// busy: nothing may go through the graphics card. lift: how far the land has risen, and the birds with it
+export function handStamper(canvas: HTMLCanvasElement | OffscreenCanvas, busy: boolean) {
+  const g = canvas.getContext("2d", { willReadFrequently: busy }) as CanvasRenderingContext2D
+  return (list: Stamps, lift = 0) => {
+    // Without the graphics card the largest screens would be too slow, so they get fewer dots
+    const k = busy ? Math.min(1, Math.sqrt(4e6 / (list.width * list.height))) : 1, width = Math.round(list.width * k), height = Math.round(list.height * k)
+    if (canvas.width !== width) canvas.width = width
+    if (canvas.height !== height) canvas.height = height
     g.resetTransform()
-    g.clearRect(0, 0, list.width, list.height)
+    g.clearRect(0, 0, width, height)
     list.drawFalcon()
     const gold = `rgb(${list.gold.map((v) => Math.round(v * 255)).join(" ")})`
     for (let i = 0; i < list.count; i++) {
-      const [x, y, ax, ay, flat, a, b, c, d, alpha, kind] = list.data.subarray(i * VALUES, (i + 1) * VALUES)
+      const [x, top, ax, ay, flat, a, b, c, d, alpha, kind] = list.data.subarray(i * VALUES, (i + 1) * VALUES), y = top - lift * list.height
       g.globalAlpha = Math.max(0, Math.min(1, alpha * list.veil))
-      g.setTransform(ax, ay, ay * flat, -ax * flat, x, y)
+      g.setTransform(ax * k, ay * k, ay * flat * k, -ax * flat * k, x * k, y * k)
       if (kind === PIECE) {
         const own = a === list.corner[0] && b === list.corner[1]
         g.drawImage(own ? list.falcon : list.sheet, own ? 0 : a, own ? 0 : b, c, d, -1, -1, 2, 2)
@@ -154,7 +157,7 @@ export function handStamper(canvas: HTMLCanvasElement) {
         g.fillStyle = "#ff6a4d"
         g.fillRect(-1, -a / b, 2, (2 * a) / b)
       } else {
-        g.resetTransform()
+        g.setTransform(k, 0, 0, k, 0, 0)
         g.strokeStyle = gold
         g.lineWidth = c * 2
         g.beginPath()
