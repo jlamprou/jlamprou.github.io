@@ -14,6 +14,11 @@ const beat = Float32Array.from({ length: MOST }, Math.random)
 // Many small, faint birds far away and a few large ones close by, in the order they are drawn
 const near = Float32Array.from({ length: MOST }, () => Math.random() ** 2).sort()
 let flock: Sky | undefined
+// It comes in when the land is there: one long stream from outside the picture, which swings down and spreads over the
+// sky. Its birds live their own lives from the start; until they have arrived they are only shown somewhere else, on the
+// way from their gate to where they really are. The falcon waits outside on the other side
+const FALCON = MOST, gates = new Float32Array(MOST * 2 + 2), starts = new Float32Array(MOST + 1), lasts = new Float32Array(MOST + 1)
+let since = 99, away = false // how long they have been coming, and whether the falcon still waits
 const { stamps } = scenery
 const networks = new Map<string, Promise<Float32Array>>()
 
@@ -82,10 +87,41 @@ export async function startHunt(signal: AbortSignal) {
   const arrive = (i: number) => { const side = sky.falcon.x > 0 ? -1 : 1; place(i, side * sky.W * 0.98, (Math.random() * 1.6 - 0.8) * H, side > 0 ? Math.PI : 0) }
   function gather() {
     let x = 0, y = 0, a = 0
+    const gate = (i: number, side: number, out: number, up: number) => gates.set(tall ? [up * sky.W, -side * (H + out)] : [side * (sky.W + out), up * H], i * 2)
     for (let i = 0; i < sky.n; i++) {
       if (i % 20 === 0) { x = (Math.random() * 1.8 - 0.9) * sky.W; y = (Math.random() * 1.8 - 0.9) * H; a = Math.random() * 6.283 }
       place(i, x, y, a + Math.random() * 0.8 - 0.4)
+      gate(i, 1, 0.2 + Math.random() * 0.3, 0.45 + (Math.random() + Math.random() - 1) * 0.3)
+      // Who has the longest way goes first
+      const long = Math.hypot(sky.pos[i * 2] - gates[i * 2], sky.pos[i * 2 + 1] - gates[i * 2 + 1])
+      lasts[i] = 1.1 + long * 0.42
+      starts[i] = Math.max(0, 1 - long / (2 * Math.max(sky.W, H))) * 1.1 + Math.random() * 0.35
     }
+    away = !paused()
+    since = away ? -0.15 : 99
+    if (!away) return
+    gate(FALCON, -1, 0.4, 0.1)
+    lasts[FALCON] = 0.9
+    Object.assign(sky.falcon, tall ? { x: 0, y: H * 0.95 } : { x: -sky.W * 0.95, y: 0 }, { vx: 0, vy: 0, dash: 0, wait: 0 })
+  }
+  // Where somebody is shown, and which way they fly there
+  const seat = [0, 0, 0, 0]
+  const coming = (i: number, t: number) => Math.min(1, (t - starts[i]) / lasts[i])
+  function seatOf(i: number, x: number, y: number, vx: number, vy: number, t: number) {
+    const u = coming(i, t)
+    if (u < 1) {
+      const gx = gates[i * 2], gy = gates[i * 2 + 1], left = 1 - Math.max(0, u), e = 1 - left * left, fast = (2 * left) / lasts[i]
+      vx = vx * e + (x - gx) * fast
+      vy = vy * e + (y - gy) * fast
+      x = gx + (x - gx) * e
+      y = gy + (y - gy) * e
+      if (i !== FALCON) { // the swing
+        const turn = Math.PI * (1 - left), low = -1.1 * Math.sin(turn) * left, lower = (-1.1 * (Math.PI * Math.cos(turn) * left - Math.sin(turn))) / lasts[i]
+        if (tall) { x += low; vx += lower } else { y += low; vy += lower }
+      }
+    }
+    seat[0] = x; seat[1] = y; seat[2] = vx; seat[3] = vy
+    return u
   }
 
   function resize() {
@@ -105,10 +141,14 @@ export async function startHunt(signal: AbortSignal) {
   function step() {
     idle += DT
     const mine = idle < 4 && !watching && !bare
+    if (scenery.shown && since < 99) since += DT
+    if (away && since > (mine ? 1.2 : 2.2)) { away = false; starts[FALCON] = since }
     if (mine) played += DT
-    else sky.hunt(hunter(), aim) // when the pointer rests, the chosen falcon hunts by itself
-    for (const i of sky.step(brain(), aim.x, aim.y)) {
-      const f = sky.falcon, ahead = Math.atan2(Y(f.vx, f.vy) - Y(0, 0), X(f.vx, f.vy) - X(0, 0))
+    else if (!away) sky.hunt(hunter(), aim) // when the pointer rests, the chosen falcon hunts by itself
+    const f = sky.falcon
+    for (const i of sky.step(brain(), away ? f.x : aim.x, away ? f.y : aim.y)) {
+      if (away || coming(i, since) < 0.95) continue // not here yet
+      const ahead = Math.atan2(Y(f.vx, f.vy) - Y(0, 0), X(f.vx, f.vy) - X(0, 0))
       puffs.push({ x: sky.pos[i * 2], y: sky.pos[i * 2 + 1], age: 0, mine, feathers: Array.from({ length: mine ? 16 : 8 }, () => ({
         // Most fly on the way the falcon was going
         a: ahead + (Math.random() + Math.random() - 1) * 2.6, far: 0.06 + Math.random() * 0.24, size: 0.018 + Math.random() * 0.02, spin: Math.random() * 6 - 3,
@@ -117,7 +157,8 @@ export async function startHunt(signal: AbortSignal) {
       arrive(i)
       if (mine) { score++; mineAt.push(played) }
     }
-    trail.push([sky.falcon.x, sky.falcon.y])
+    seatOf(FALCON, f.x, f.y, 0, 0, away ? 0 : since)
+    trail.push([seat[0], seat[1]])
     if (trail.length > 26) trail.shift()
     for (const p of puffs) p.age += DT
     puffs = puffs.filter((p) => p.age < 1.5)
@@ -220,7 +261,9 @@ export async function startHunt(signal: AbortSignal) {
     const beyond = Math.floor(sky.n * 0.35), between = Math.floor(sky.n * 0.7)
     for (let i = 0; i < sky.n; i++) {
       // Birds in a tight group are drawn solid: they are the hard ones
-      const close = near[Math.floor((i / sky.n) * MOST)], vx = sky.vel[i * 2], vy = sky.vel[i * 2 + 1], x = sky.pos[i * 2] + vx * ahead, y = sky.pos[i * 2 + 1] + vy * ahead
+      const close = near[Math.floor((i / sky.n) * MOST)], sx = sky.vel[i * 2], sy = sky.vel[i * 2 + 1]
+      if (seatOf(i, sky.pos[i * 2] + sx * ahead, sky.pos[i * 2 + 1] + sy * ahead, sx, sy, since + ahead) <= 0) continue
+      const [x, y, vx, vy] = seat
       rolls[i] = upright(rolls[i], vx, vy)
       stand(x, y, vx, vy, small * (0.86 + 1 * close) * 1.4, rolls[i])
       // A few beats, then a glide with the wings a little raised
@@ -230,7 +273,9 @@ export async function startHunt(signal: AbortSignal) {
       stamps.add(X(x, y), Y(x, y), ax, ay, flat, Math.round((angle - LOW) / (HIGH - LOW) * (FLAPS - 1)) * cell, Math.round(lit * (TINTS - 1)) * cell, cell, cell,
         (0.38 + 0.62 * close) * (0.8 + 0.2 * (sky.crowd[i] / 6)), 0, i < beyond ? 0.594 : i < between ? 0.14 : 0)
     }
-    const f = sky.falcon, fx = f.x + f.vx * ahead, fy = f.y + f.vy * ahead
+    const f = sky.falcon
+    seatOf(FALCON, f.x + f.vx * ahead, f.y + f.vy * ahead, f.vx, f.vy, away ? 0 : since + ahead)
+    const [fx, fy, fvx, fvy] = seat
     const ring = (x: number, y: number, r: number, wide: number, alpha: number) => stamps.add(x, y, r + wide + 1, 0, -1, r + wide + 1, r, wide / 2, 0, alpha, RING)
     for (const p of puffs) {
       const x = X(p.x, p.y), y = Y(p.x, p.y), grown = p.age / 0.35
@@ -254,8 +299,8 @@ export async function startHunt(signal: AbortSignal) {
       if (long > 0.01) stamps.add((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (wide + 1) / long, wide, wide + 1, 0, 0, (i / path.length) * (f.dash > 0 ? 0.8 : 0.3), BAR)
     }
     tuck += ((f.dash > 0 ? 1 : 0) - tuck) * nearer(f.dash > 0 ? 0.3 : 0.1)
-    roll = upright(roll, f.vx || 1, f.vy)
-    stand(fx, fy, f.vx || 1, f.vy, small * 2.6, roll)
+    roll = upright(roll, fvx || 1, fvy)
+    stand(fx, fy, fvx || 1, fvy, small * 2.6, roll)
     const half = stamps.span / 2
     stamps.pose = [ax, ay, flat, Math.sin(now / 900) > -0.2 ? beating(now / 100) : 0.16, tuck, +dark]
     stamps.add(X(fx, fy), Y(fx, fy), half, 0, -1, stamps.corner[0], stamps.corner[1], half * 2, half * 2, 1)
@@ -335,7 +380,7 @@ export async function startHunt(signal: AbortSignal) {
     if ((e.target as Element).closest("a, button, input, label, summary, .panel")) return
     if (watching || bare) return
     point(e)
-    sky.dive()
+    if (!away) sky.dive()
   }
   // iPhones send no click for a tap on something that is not a button, so a short touch counts by itself
   let down = { x: 0, y: 0, t: -1e9 }, tapped = -1e9
