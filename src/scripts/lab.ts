@@ -209,7 +209,7 @@ async function lab(board: Board, live: boolean) {
     record(jumped, { rules: now, shapes: about.shapes })
     seek(end())
   }
-  const go = (step: number) => { looping = false; play(false); until = -1; says("moment", ""); seek(step); think(); stale = true }
+  const go = (step: number) => { if (!sides) return; looping = false; play(false); until = -1; says("moment", ""); seek(step); think(); stale = true }
 
   // ---- Inside one head. Every answer comes from asking the model again with something hidden or moved
   let read = { say: [0, 0, 0], who: [] as { i: number; share: number }[] }
@@ -540,7 +540,7 @@ async function lab(board: Board, live: boolean) {
   document.querySelectorAll<HTMLInputElement>("[name=paint]").forEach((x) => { if (x.checked) paint.value = x.value; x.addEventListener("change", () => { paint.value = x.value; legend = ""; stale = true }) })
   document.querySelectorAll<HTMLInputElement>("[name=speed]").forEach((x) => { if (x.checked) speed = +x.value; x.addEventListener("change", () => (speed = +x.value)) })
   addEventListener("keydown", (e) => { const t = e.target as HTMLElement; if (e.defaultPrevented || (away ? t !== document.body && t !== sky : $("view-match").hidden || /^(INPUT|SELECT|BUTTON|A|SUMMARY|TEXTAREA)$/.test(t.tagName))) return; if (e.key === " ") { e.preventDefault(); play(!running); still() } else if (e.key === "ArrowLeft") { go(at - 1); still() } else if (e.key === "ArrowRight") step() })
-  const heads = [...document.querySelectorAll<HTMLInputElement>("[name=inside]")], look = (side: Side) => { follow = side; heads.forEach((r) => (r.checked = r.value === side)); forget(); tellFuture(); think(); stale = true }
+  const heads = [...document.querySelectorAll<HTMLInputElement>("[name=inside]")], look = (side: Side) => { follow = side; heads.forEach((r) => (r.checked = r.value === side)); if (!sides) return; forget(); tellFuture(); think(); stale = true }
   heads.forEach((r) => r.addEventListener("change", () => look(r.value as Side)))
   // The same without a mouse: up and down go from bird to bird
   sky.addEventListener("keydown", (e) => { const by = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!by) return; e.preventDefault(); chosen = (chosen + by + scene.n) % scene.n; until = -1; look("prey") })
