@@ -186,10 +186,21 @@ void main() {
   color = vec4(sum.rgb / max(sum.a, 1.), sum.a / 4.);
 }`
 
+// Where everything stands at the lake. All of it is measured from the sides, in one size that shrinks with the window:
+// every window shows the same picture, and only the lake in the middle gets wider
+const SHORE = `float roomy() { return smoothstep(.45, 1.35, aspect); }
+float scale() { return mix(.55, 1., roomy()); }
+float rim() { return min(aspect * .5, 1.); } // very wide windows show more wood outside of it
+float camp() { return rim() - mix(.165, .26, roomy()) * scale(); } // the tent; the fire burns to the left of it
+float fireside() { return camp() - mix(.13, .155, roomy()) * scale(); }
+float ground() { return .2 + .014 * scale(); } // under both
+float home() { return mix(.13, .27, roomy()) * scale() - rim(); } // the deer, and where it drinks
+float beach() { return mix(.19, .39, roomy()) * scale() - rim(); }
 // How high the near bank is, and where it gives way to the lake
-const SHORE = `vec2 shoreline(float x) {
-  float side = abs(x) / max(.36, aspect * .5), open = smoothstep(aspect > 1. ? .38 : .08, aspect > 1. ? .55 : .26, side + .06 * noise(vec2(x * 11., 2.)));
-  return vec2(mix(.185, .2 + .07 * smoothstep(.45, 1., side) + .008 * noise(vec2(x * 14., 8.)), open), open);
+vec2 shoreline(float x) {
+  float s = scale(), tip = x < 0. ? beach() + .03 * s : fireside() - .035 * s, in_ = (x < 0. ? tip - x : x - tip) / s, edge = (rim() - abs(x)) / s;
+  float open = smoothstep(-.11, .01, in_ + .05 * noise(vec2(x * 11., 2.)) - .025), high = x < 0. ? .014 + .042 * smoothstep(.02, .36, in_) : .014 + .04 * smoothstep(.13, -.1, edge);
+  return vec2(mix(.185, .2 + high * s + .006 * noise(vec2(x * 14., 8.)) * smoothstep(.0, .2, x < 0. ? in_ : .1 - edge), open), open);
 }`
 
 // The wood below the hills, where the page ends: three flat layers of trees around a small lake. Red is the far
@@ -230,17 +241,17 @@ vec4 trees(vec2 p) {
     hit.r = max(hit.r, step(abs(x - at + .006 * sin(y * 5. + a * 20.)), (.0022 + .0075 * b * b * b) * (1.2 - .4 * y) + .004 * exp(-(y - .2) * 40.)) * step(y, 1.1) * step(.25, a));
   }
   // The banks, higher towards the sides, with big trees; the lake lies open in the middle
-  vec2 edge = shoreline(x); float shore = edge.x, open = edge.y, small = aspect > 1. ? 1. : .7;
+  vec2 edge = shoreline(x); float shore = edge.x, open = edge.y, small = scale();
   hit.g = step(y, shore) * step(.001, open);
   if (y > .15 && y < .32) for (float n = floor(x / .011) - 2.; n <= floor(x / .011) + 2.; n++) { // grass, some of it long
     float a = hash(vec2(n, 45.)), b = hash(vec2(n, 46.)), size = .006 + .026 * b * b * b, v = (y - shore + .002) / size;
     hit.g = max(hit.g, step(abs(x - (n + a) * .011 - (a - .5) * .012 * v * v), .0022 * (1. - v)) * step(v, 1.) * step(0., v) * step(.8, open));
   }
-  cell = .3; i = floor(x / cell);
-  for (float n = i - 1.; n <= i + 1.; n++) {
-    float a = hash(vec2(n, 15.)), b = hash(vec2(n, 16.)), at = (n + .2 + .6 * a) * cell, away = abs(at) / max(.36, aspect * .5);
-    if (hash(vec2(n, 17.)) < .12 || away < (aspect > 1. ? .22 : .5)) continue;
-    if (at < 0. && at > -min(aspect * .33, .9) - .13 * small && at < -max(.36, aspect * .5) * (aspect > 1. ? .53 : .3) + .13 * small) continue; // room for the deer
+  // One behind the tent and one behind the deer, the others further out
+  cell = .3 * small;
+  for (float k = -1.; k < 2.; k += 2.) for (float d = rim() - k * x, n = floor(d / cell) - 1., m = n + 2.; n <= min(m, 0.); n++) {
+    float a = hash(vec2(n * k + 3. * k, 15.)), b = hash(vec2(n * k + 3. * k, 16.)), at = k * (rim() - (n + (n < 0. ? .2 + .6 * a : k > 0. ? .7 : mix(.1, .48, roomy()))) * cell);
+    if (abs(x - at) > .3) continue;
     float foot = .72 + .22 * b, size = .55 + .25 * a, lean = at + .012 * sin(y * 3. + b * 9.);
     if (y > foot - .15) hit.g = max(hit.g, crown(p - vec2(lean, foot), size, b));
     hit.g = max(hit.g, step(abs(x - lean), (.0075 + .007 * a) * (1.25 - .4 * y) + .012 * exp(-(y - .2) * 28.)) * step(y, foot + .1) * step(.19, y));
@@ -250,30 +261,28 @@ vec4 trees(vec2 p) {
       hit.g = max(hit.g, max(line(o, vec2(0.), tip, .0035, .001), line(o, tip * .55, tip * .55 + vec2(.018, .02), .002, .0008)));
     }
   }
-  // The camp on the right, the deer on the left
-  float camp = min(aspect * .33, .92), ground = .2 + .07 * smoothstep(.45, 1., camp / max(.36, aspect * .5));
-  if (y < .32) for (float n = floor(x / .11) - 1.; n <= floor(x / .11) + 1.; n++) { // stones along the water
-    float a = hash(vec2(n, 55.)), b = hash(vec2(n, 56.)), at = (n + .2 + .6 * a) * .11, away = abs(at) / max(.36, aspect * .5);
-    if (b < .45 || away < .4) continue;
-    hit.g = max(hit.g, step(length((p - vec2(at, .2 + .07 * smoothstep(.45, 1., away))) / vec2(.012 + .016 * a, .008 + .01 * b * a)), 1.));
+  // The camp on the right
+  float k = x < 0. ? -1. : 1., d = rim() - abs(x); cell = .11 * small;
+  if (y < .32) for (float n = floor(d / cell) - 1.; n <= floor(d / cell) + 1.; n++) { // stones along the water
+    float a = hash(vec2(n * k, 55.)), b = hash(vec2(n * k, 56.)), at = k * (rim() - (n + .2 + .6 * a) * cell); vec2 by = shoreline(at);
+    if (b < .45 || by.y < .9 || at * k < 0. || abs(at - fireside()) < .07 * small) continue;
+    hit.g = max(hit.g, step(length((p - vec2(at, by.x)) / vec2(.012 + .016 * a, .008 + .01 * b * a) / small), 1.));
   }
-  if (y < .45 && y > ground - .03 && abs(x - camp) < .33) {
-    vec2 t = (p - vec2(camp, ground - .003)) / 1.15 / small;
+  if (y < .45 && y > ground() - .03 && abs(x - camp()) < .33) {
+    vec2 t = (p - vec2(camp(), ground() - .003)) / 1.15 / small;
     vec2 A = vec2(-.062, 0.), B = vec2(.038, -.002), C = vec2(-.012, .094), D = vec2(.082, .083), E = vec2(.128, .004);
     float face = tri(t, A, B, C), wall = max(tri(t, B, E, D), tri(t, B, D, C)), door = tri(t, vec2(-.034, 0.), vec2(.012, 0.), vec2(-.012, .074));
     hit.g = max(hit.g, max(face, wall));
     hit.g = max(hit.g, max(line(t, C, C + vec2(.006, .012), .0014, .001), max(line(t, C, vec2(-.1, 0.), .0007, .0007), line(t, D, vec2(.165, .002), .0007, .0007))));
     hit.a = max(door, max(.62 * face, .36 * wall)) * step(.0013, abs(turn(normalize(C - B), t - B)));
     hit.a = mix(hit.a, .15, step(abs(t.x + .012 + .02 * (.074 - t.y) * sin(t.y * 60.)), .0011) * door);
-    vec2 f = (p - vec2(camp - .155 * small, ground - .003)) / small;
-    for (float n = 0.; n < 5.; n++) hit.g = max(hit.g, round_(f, vec2(-.024 + .012 * n, .001), vec2(.0075, .0055 + .002 * hash(vec2(n, 66.)))));
-    hit.g = max(hit.g, max(line(f, vec2(-.018, .004), vec2(.014, .014), .0032, .0028), line(f, vec2(.018, .004), vec2(-.014, .014), .0032, .0028)));
+    vec2 f = (p - vec2(fireside(), ground() - .003)) / small;
+    for (float n = 0.; n < 5.; n++) { float stone = round_(f, vec2(-.024 + .012 * n, .003), vec2(.0068, .0055 + .002 * hash(vec2(n, 66.)))); hit.ga = max(hit.ga, stone * vec2(1., .3 + .06 * mod(n, 2.))); }
+    hit.g = max(hit.g, max(line(f, vec2(-.018, .006), vec2(.014, .016), .0032, .0028), line(f, vec2(.018, .006), vec2(-.014, .016), .0032, .0028)));
   }
-  // Next to you: a few huge trees at the sides, grass and ferns along the bottom
-  cell = .34; i = floor(x / cell);
-  for (float n = i - 1.; n <= i + 1.; n++) {
-    float a = hash(vec2(n, 25.)), b = hash(vec2(n, 26.)), at = (n + .2 + .6 * a) * cell, away = abs(at) / (aspect * .5);
-    if (away < (aspect > 1. ? .74 : 1.02) || hash(vec2(n, 27.)) < .2) continue;
+  // Next to you: a huge tree on the left, one more on the right of very wide windows, grass and ferns along the bottom
+  for (float k = -1.; k < 2.; k += 2.) {
+    float a = k > 0. ? .35 : .7, b = k > 0. ? .3 : .6, at = k * (aspect * .5 + (k > 0. ? .1 - clamp(aspect * .4 - .8, 0., .18) : mix(.09, -.034, smoothstep(1.2, 1.6, aspect))));
     if (y > 1.) hit.b = max(hit.b, crown(p - vec2(at, 1.12 + .1 * b), .7 + .2 * a, b));
     hit.b = max(hit.b, step(abs(x - at - .02 * sin(y * 2. + a * 9.)), (.02 + .014 * b) * (1.2 - .3 * y) + .05 * exp(-y * 16.)) * step(y, 1.3));
   }
@@ -283,10 +292,9 @@ vec4 trees(vec2 p) {
     float a = hash(vec2(n, 35.)), b = hash(vec2(n, 36.)), size = tall * (.7 + .8 * b), v = y / size;
     hit.b = max(hit.b, step(abs(x - (n + a) * blade - (a - .5) * .05 * v * v), .0026 * (1. - v)) * step(v, 1.));
   }
-  if (y < .2) for (float n = floor(x / .03) - 2.; n <= floor(x / .03) + 2.; n++) { // bulrushes in the shallow water
-    float a = hash(vec2(n, 75.)), b = hash(vec2(n, 76.)), at = (n + a) * .03, away = abs(at) / (aspect * .5);
-    if (noise(vec2(at * 3.5, 77.)) < .56 || away < .3 || b < .3) continue;
-    float high = .07 + .075 * b, bend = (a - .5) * .03 * (y / high) * (y / high);
+  float reeds = fireside() - .17 * small;
+  if (y < .2 && abs(x - reeds) < .2) for (float n = 0.; n < 4. * float(once); n++) { // bulrushes in the shallow water
+    float a = hash(vec2(n, 75.)), b = hash(vec2(n, 76.)), at = reeds + (n + a) * .032 * small, high = (.07 + .075 * b) * small, bend = (a - .5) * .03 * (y / high) * (y / high);
     vec2 q = vec2(x - at - bend, y);
     hit.b = max(hit.b, max(step(abs(q.x), .0012) * step(y, high), step(length((q - vec2(0., high - .012)) / vec2(.0034, .013)), 1.)));
     hit.b = max(hit.b, line(vec2(x - at, y), vec2(0.), vec2((b - .65) * .09, high * .75), .0024, .0004));
@@ -360,7 +368,7 @@ vec3 haze(vec2 p, float pale) {
 }
 float ripple(float px, float d) { return (noise(vec2(px * 7. + time * .12, floor(d * (260. - 500. * d)) * 1.7 + time * .25)) - .5) * (.004 + .06 * d); }
 vec3 wooded(vec3 c, float pale) {
-  float fine0 = fwidth(uv.y), fine = fine0 / (aspect > 1. ? 1. : .7), up = 1. - fall, x = uv.x, px = (x - .5) * aspect, level = .197;
+  float fine0 = fwidth(uv.y), small = scale(), fine = fine0 / small, up = 1. - fall, x = uv.x, px = (x - .5) * aspect, level = .197;
   float y1 = uv.y + up * 1.3, y2 = uv.y + up * 1.9, y3 = uv.y + up * 2.4;
   // The lake mirrors what stands around it, broken up by long ripples. On the way down the near bank is lower on the
   // screen than the far shore, so it has a waterline of its own; between the two lies open water
@@ -371,7 +379,7 @@ vec3 wooded(vec3 c, float pale) {
   if (under > .5) { wave = ripple(px, below); y2 = 2. * level - y2; }
   vec4 b = trees(x + wave / aspect, under > .5 ? y2 + .012 : y2);
   vec3 air = haze(vec2(px, y1), pale), back = pale > .5 ? mix(far, near, .75) : near;
-  vec3 one = mix(air, back, pale > .5 ? .27 : .4), two = mix(air, back, pale > .5 ? (aspect > 1. ? .55 : .4) : .78), three = pale > .5 ? mix(near, back, .15) : near;
+  vec3 one = mix(air, back, pale > .5 ? .27 : .4), two = mix(air, back, pale > .5 ? mix(.4, .55, roomy()) : .78), three = pale > .5 ? mix(near, back, .15) : near;
   one = mix(one, mix(air, back, pale > .5 ? .5 : .88), smoothstep(.86, 1.04, y1)); // the crowns, seen from outside
   // Light falls in long beams between the trunks
   float u = px - aspect * place.x + (y1 - 1.3) * .62;
@@ -386,24 +394,22 @@ vec3 wooded(vec3 c, float pale) {
   float mist = smoothstep(.12, 0., abs(y1 - .235)) * smoothstep(.3, .75, noise(vec2(px * 1.6 + time * .025, 5.)) * .7 + noise(vec2(px * 4. - time * .02, y1 * 16.)) * .35);
   c = mix(c, mix(air, light, .16), mist * .6);
   if (water > .5 && under < .5) c = mix(mix(c, air, .12), light, shine);
-  float camp = min(aspect * .33, .92), ground = .2 + .07 * smoothstep(.45, 1., camp / max(.36, aspect * .5));
-  float small = aspect > 1. ? 1. : .7;
-  vec2 f = vec2(px + wave - camp + .155 * small, y2 - ground - .006) / small;
+  vec2 f = vec2(px + wave - fireside(), y2 - ground() - .006) / small;
   float flick = .85 + .15 * noise(vec2(time * 6., 1.)), fire = (pale > .5 ? .5 : 1.) * smoothstep(.5, .8, fall);
   vec3 ember = vec3(1., .55, .2), flame = vec3(1., .8, .45);
   // It lights the ground around it
-  vec3 warm = mix(two, ember, exp(-length(f * vec2(1., 1.3)) * 11.) * mix(.72, .16, smoothstep(-.006, .05, f.y)) * flick * fire);
+  vec3 warm = mix(two, ember, exp(-length(f * vec2(1., 1.3)) * 11.) * mix(.6, .16, smoothstep(-.006, .05, f.y)) * mix(.5, 1., smoothstep(-.03, -.004, f.y)) * flick * fire);
   c = mix(c, warm, b.g);
   c = mix(c, mix(ember, flame, .2 + .6 * smoothstep(.7, 1., b.a)), b.a * mix(.9, .95, pale) * b.g);
   // The deer walks down to the lake, drinks, and walks back, again and again. Every other round is a quiet one
-  float s = mod(day, 44.), quiet = mod(floor(day / 44.), 2.), size = .1 * small, home = -min(aspect * .33, .9), beach = -max(.36, aspect * .5) * (aspect > 1. ? .53 : .3) - size * .3;
+  float s = mod(day, 44.), quiet = mod(floor(day / 44.), 2.), size = .1 * small;
   float there = smoothstep(4., 12.5, s) - smoothstep(29., 37.5, s), hurry = smoothstep(4., 5., s) * smoothstep(12.5, 11.5, s) + smoothstep(29., 30., s) * smoothstep(37.5, 36.5, s);
   float bow = smoothstep(13., 15., s) * (1. - smoothstep(25.9, 26.5, s - quiet * .8)), way = 1. - 2. * smoothstep(28., 28.8, s) + 2. * smoothstep(38.5, 39.3, s);
   way = (way < 0. ? -1. : 1.) * max(.12, abs(way)); // it turns around like a paper figure
-  float stag = mix(home, beach, there); vec2 q = (vec2(px + wave, y2) - vec2(stag, min(shoreline(stag).x, shoreline(stag + .2 * size).x) - .002)) / size;
+  float stag = mix(home(), beach(), there); vec2 q = (vec2(px + wave, y2) - vec2(stag, min(shoreline(stag).x, shoreline(stag + .2 * size).x) - .002)) / size;
   if (abs(q.x) < .8 && q.y > -.2 && q.y < 1.6) {
     q.x /= way; bow *= 1. - .05 * (.5 + .5 * sin(time * 5.)) * step(.99, bow);
-    c = mix(c, two, clamp(deer(q, bow, hurry, there * abs(beach - home) / size * 9.) * size * abs(way) / fine0 + .5, 0., 1.));
+    c = mix(c, two, clamp(deer(q, bow, hurry, there * (beach() - home()) / size * 9.) * size * abs(way) / fine0 + .5, 0., 1.));
   }
   // The fire: three flat flames inside each other that never stand still, and sparks
   for (float k = 0.; k < 3. * float(once); k++) {
@@ -459,7 +465,7 @@ vec3 wooded(vec3 c, float pale) {
   c = mix(c, three, trees(x, y3).b);
   // Leaves tumble down from the crowns, the nearest ones largest. Those that land on the lake float for a while
   for (float k = 0.; k < 3. * float(once); k++) {
-    float apart = .19 + .11 * k, y = uv.y + up * (1.5 + .4 * k), big = (.0075 + .004 * k) * (aspect > 1. ? 1. : .8), n0 = floor(px / apart);
+    float apart = .19 + .11 * k, y = uv.y + up * (1.5 + .4 * k), big = (.0075 + .004 * k) * mix(.75, 1., roomy()), n0 = floor(px / apart);
     for (int i = 0; i < 3 * once; i++) {
       float n = n0 + float(i) - 1., h = hash(vec2(n, 110. + k)), turns = time * (.045 + .018 * k) * (.75 + .5 * h) + h * 7., t = fract(turns), g = hash(vec2(n + 50. * k, floor(turns) + 200.));
       if (g < .25) continue;

@@ -426,14 +426,15 @@ html:has(#hunt[data-full]) { overscroll-behavior: none; }
 /* Short pages are made two screens long, so that there is room to come down from the sky to the lake */
 body:has(> .foot) { display: flex; flex-direction: column; min-height: 200vh; min-height: 200lvh; }
 body:has(> .foot) > main { flex: 1 0 auto; width: 100%; }
-.foot { padding-top: clamp(80px, 10vw, 160px); padding-bottom: 34vh; }
+.foot { padding-top: clamp(80px, 10vw, 160px); padding-bottom: min(40vh, 31vh + 6vw); } /* the text ends above the deer and the tent */
 .contact { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.2rem 2rem; }
-.foot .mail { display: inline-block; margin-top: 0.824rem; font-size: clamp(1.294rem, 4.2vw, 2.941rem); font-weight: 750; font-stretch: 112%; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; color: var(--link); }
+.foot .mail { display: inline-block; margin-top: 0.824rem; font-size: min(5.5vw, clamp(1.294rem, 4.2vw, 2.941rem)); font-weight: 750; font-stretch: 112%; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; color: var(--link); }
 .foot .mail:hover { color: var(--ink); }
 .foot p { max-width: 52ch; }
 .foot .end { display: flex; flex-wrap: wrap; gap: 0.588rem 1.529rem; margin-top: 2.4rem; padding-top: 1.2rem; border-top: var(--hair) solid var(--line); }
 .foot .end :is(a, button):hover { color: var(--link); }
 .foot .end span { margin-right: auto; }
+@media (max-width: 720px) { .foot .end { column-gap: min(1.529rem, 3.3vw); } .foot .end span { flex-basis: 100%; } } /* the four links in one line */
 @media (max-width: 385px) { .hud { gap: 0.3rem 0.4rem; } .hud .dive { width: 1.3rem; } }
 @media (max-width: 350px) { .hud .ready { font-size: 0; } .hud .dive { width: 1.5rem; } }
 /* A phone held sideways has little height, and a finger needs more room than a pointer */
