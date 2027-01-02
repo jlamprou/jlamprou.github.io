@@ -4,18 +4,21 @@ import TitleBand from "@components/TitleBand.astro"
 import SearchCollection from "@components/SearchCollection"
 import { drawing } from "../../icons"
 import { PROJECTS } from "@consts"
-import { PROJECT_LIST } from "../../entries"
+import { PROJECT_LIST, bestFirst } from "../../entries"
 
-const projects = PROJECT_LIST.map((page) => ({
+const projects = [...PROJECT_LIST].sort(bestFirst).map((page) => ({
   href: page.href,
   title: page.title,
   summary: page.summary,
   tags: page.tags,
   year: page.date.getFullYear(),
-  note: page.stars ? `${page.stars} stars on GitHub` : undefined,
+  note: page.stars ? `${page.stars} stars` : undefined,
+  language: page.repo?.language,
+  icon: drawing(page.icon ?? "code").lines,
+  best: page.best !== undefined,
 }))
 
-const icons = { calendar: drawing("calendar").lines, star: drawing("star").lines }
+const icons = { calendar: drawing("calendar").lines, star: drawing("star").lines, code: drawing("code").lines }
 // A filter is only useful when it groups at least two projects
 const all = projects.flatMap((project) => project.tags)
 const tags = [...new Set(all)]

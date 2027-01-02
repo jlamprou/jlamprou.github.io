@@ -6,7 +6,7 @@ import { PUBLICATIONS, SITE } from "@consts"
 import { PUBLICATION_LIST } from "../../publications"
 import { PAPERS } from "../../entries"
 
-const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) => page.pub === pub) }))
+const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) => page.pub === pub) })).sort((a, b) => +!!b.best - +!!a.best)
 ---
 
 <PageLayout title={PUBLICATIONS.TITLE} description="Papers by Ioannis Lamprou on code vulnerability detection (White-Basilisk), federated learning (FLASH), bot detection and social media analysis.">
@@ -14,7 +14,7 @@ const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) =
   <div class="band">
     <ul class="wrap panel rows">
       {list.map((pub) => (
-        <li>
+        <li class:list={{ best: pub.best }}>
           <div class="when"><Icon name="calendar" /><span>{pub.venue} {pub.year}</span></div>
           <div>
             <h3><a class="go" href={pub.page?.href ?? pub.paper}>{pub.title}</a></h3>
@@ -23,6 +23,7 @@ const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) =
                 <Fragment>{i > 0 && ", "}{author === SITE.AUTHOR ? <b style="color:var(--ink)">{author}</b> : author}</Fragment>
               ))}
             </p>
+            {pub.best && <p class="pitch">{pub.best.text}</p>}
             {pub.award && <div class="award"><Icon name="award" />{pub.award}</div>}
             <div class="meta">
               <a class="tool" href={pub.paper} target="_blank" rel="noopener"><Icon name="paper" />Paper</a>
@@ -31,6 +32,7 @@ const list = PUBLICATION_LIST.map((pub) => ({ ...pub, page: PAPERS.find((page) =
               {pub.citations > 0 && <span class="fact"><Icon name="quote" />Cited {pub.citations === 1 ? "once" : `${pub.citations} times`}</span>}
             </div>
           </div>
+          {pub.best && <div class="size"><b>{pub.best.number}</b>{pub.best.unit}</div>}
         </li>
       ))}
     </ul>

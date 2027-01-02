@@ -1,0 +1,23 @@
+---
+// White-Basilisk next to a much larger model. F1 scores from Table 1 of the paper
+const benchmarks = [
+  { name: "PRIMEVUL", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.291, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.181 }] },
+  { name: "BigVul", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.949, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.683 }] },
+]
+---
+
+<div class="bars">
+  {benchmarks.map((b) => (
+    <div>
+      <h4>{b.name}</h4>
+      {b.scores.map((s) => (
+        <div class="score">
+          <span>{s.model} <span class="soft">{s.size}</span></span>
+          <span class="track"><span class:list={["bar", { me: s.mine }]} style={`width:${s.f1 * 100}%`}></span></span>
+          <b class:list={{ mine: s.mine }}>{s.f1}</b>
+        </div>
+      ))}
+    </div>
+  ))}
+  <p class="note soft">F1 score for finding vulnerable code, on a scale from 0 to 1. Higher is better.</p>
+</div>

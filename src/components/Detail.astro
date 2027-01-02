@@ -2,6 +2,7 @@
 import Icon from "@components/Icon.astro"
 import PageLayout from "@layouts/PageLayout.astro"
 import TitleBand from "@components/TitleBand.astro"
+import Bars from "@components/Bars.astro"
 import type { Page } from "../entries"
 import { readmeHtml } from "../readme"
 import { pageSchema, scholarTags } from "../seo"
@@ -28,6 +29,16 @@ const description = abstract.length ? `${abstract[0].slice(0, 180).replace(/\s+\
   </TitleBand>
   <div class="band">
     <div class="wrap">
+      {pub?.best && page.slug === "white-basilisk" && (
+        <div class="panel lead">
+          <div>
+            <div class="big">{pub.best.number}</div>
+            <h2>{pub.best.unit}</h2>
+            <p>{pub.best.text}</p>
+          </div>
+          <Bars />
+        </div>
+      )}
       <div class="body">
         <article class="panel">
           {abstract.length > 0 && <h2>Abstract</h2>}

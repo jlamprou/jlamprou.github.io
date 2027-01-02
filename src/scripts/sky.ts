@@ -1,6 +1,7 @@
 import { keep, kept } from "./keep"
 import type { Ask, Birds, Told } from "./sky-back"
-import type { Host, Memory, Time, View, World } from "./sky-paint"
+import { daylight } from "./daylight"
+import type { Host, Memory, View, World } from "./sky-paint"
 import { Stamps, VALUES } from "./stamps"
 // The sky behind every page, seen from the page: it tells the painter (sky-paint.ts) what happens here, and the birds what
 // the painter has done. The painter works in the background (sky-back.ts), or here in browsers that cannot do that.
@@ -24,7 +25,8 @@ function memory(): Memory {
   return { sharp: Math.min(1, Math.max(0.3, +(session("sharp") ?? 1) || 1)), clock: last ? last.clock + (Date.now() - last.when) / 1000 : undefined }
 }
 
-const root = document.documentElement, quiet = matchMedia("(prefers-reduced-motion: reduce)"), paused = () => (kept("motion") ? kept("motion") === "off" : quiet.matches)
+const root = document.documentElement, quiet = matchMedia("(prefers-reduced-motion: reduce)")
+export const paused = () => (kept("motion") ? kept("motion") === "off" : quiet.matches)
 const label = () => { const button = document.getElementById("motion"); if (button) button.textContent = paused() ? "Play background" : "Pause background" }
 quiet.addEventListener("change", label)
 // For every page that is opened, also when the sky was there already
@@ -40,7 +42,7 @@ export function enterPage() {
   tell({ paused: paused(), game: scenery.game })
 }
 
-const time = () => (window as unknown as { skyTime(): Time }).skyTime()
+const now = () => ({ dark: daylight.dark(), sky: daylight.sky, moment: daylight.moment() })
 const length = () => root.scrollHeight - innerHeight
 function size(canvas: HTMLCanvasElement) { return { width: canvas.clientWidth, height: canvas.clientHeight, ratio: devicePixelRatio, screen: innerHeight, aspect: innerWidth / innerHeight } }
 // Everything the painter knows about the page, and every change of it
@@ -49,14 +51,14 @@ function follow(canvas: () => HTMLCanvasElement, change: (next: Partial<World>) 
   addEventListener("scroll", () => change({ scroll: scrollY }), { passive: true })
   document.addEventListener("visibilitychange", () => change({ hidden: document.hidden }))
   quiet.addEventListener("change", () => change({ paused: paused() }))
-  new MutationObserver(() => change({ dark: root.classList.contains("dark") })).observe(root, { attributeFilter: ["class"] })
-  setInterval(() => change({ time: time() }), 20000)
+  new MutationObserver(() => change(now())).observe(root, { attributeFilter: ["class"] })
+  document.addEventListener("daylight", () => change(now()))
   // The length of the page is only read when it changes: reading it makes the browser lay out the page
   const long = new ResizeObserver(() => change({ down: length() }))
   long.observe(root)
   long.observe(document.body)
   tell = change
-  return { ...size(canvas()), scroll: scrollY, down: length(), dark: root.classList.contains("dark"), paused: paused(), hidden: document.hidden, game: !!scenery.game, time: time(), fixed: location.search.includes("hour=") }
+  return { ...size(canvas()), scroll: scrollY, down: length(), paused: paused(), hidden: document.hidden, game: !!scenery.game, ...now() }
 }
 
 export function startSky(place: HTMLCanvasElement) {

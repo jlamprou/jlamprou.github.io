@@ -200,13 +200,18 @@ export async function startHunt(signal: AbortSignal) {
 
   // Every wing position is drawn once, and so are the feathers and the +1. Below them is room for the falcon
   const FLAPS = 21, LOW = -0.62, HIGH = 1.1, sheet = stamps.sheet as HTMLCanvasElement, pen = sheet.getContext("2d")!
-  let cell = 0, quill = 0, plus = 0, below = 0, key = ""
+  let cell = 0, quill = 0, plus = 0, below = 0, key = "", cut = "", dyed = 0
   sheet.addEventListener("contextrestored", () => { key = "" }, { signal }) // after a graphics reset
   function prepare(size: number, hunter: number) {
+    // While somebody moves the time, the colours change all the time: a few new sheets a second are enough
+    const font = `800 100px Archivo`, shape = `${size} ${hunter} ${scale} ${dark} ${document.fonts.check(font)}`, when = performance.now()
+    if (key && shape === cut && when - dyed < 250) return
     dye()
-    const font = `800 100px Archivo`, now = `${size} ${hunter} ${scale} ${tints} ${document.fonts.check(font)}`
+    const now = `${shape} ${tints}`
     if (key === now) return
     key = now
+    cut = shape
+    dyed = when
     cell = Math.ceil(size * 2.8)
     quill = Math.ceil(scale * 0.038 * 2.2)
     plus = Math.ceil(Math.max(18 * Math.min(2, devicePixelRatio), scale * 0.075))
@@ -428,6 +433,9 @@ export async function startHunt(signal: AbortSignal) {
   calm.addEventListener("change", () => { back(); again() }, { signal })
   document.addEventListener("visibilitychange", back, { signal })
   document.getElementById("motion")?.addEventListener("click", () => setTimeout(back))
+  // Birds that stand still take the new colours once the sky has them
+  let later: ReturnType<typeof setTimeout> | undefined
+  document.addEventListener("daylight", () => { if (!paused()) return; clearTimeout(later); later = setTimeout(again, 400) }, { signal })
   const themes = new MutationObserver(() => { theme(); again() }), sizes = new ResizeObserver(() => { resize(); again() })
   themes.observe(document.documentElement, { attributeFilter: ["class"] })
   sizes.observe(canvas)

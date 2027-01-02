@@ -14,6 +14,7 @@ export type Publication = {
   award?: string
   slug?: string
   code?: string
+  best?: { number: string; unit: string; text: string } // comes first on the publications page, in large
   press?: { outlet: string; url: string; date: string }[]
 }
 

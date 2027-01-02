@@ -1,5 +1,5 @@
 import { STAMP_FRAGMENT, STAMP_VERTEX, stamper, type Stamps } from "./stamps"
-// Paints the site background: mountains under a sky that follows the visitor's time of day. It works in the background
+// Paints the site background: mountains under a sky whose sun and moon move as they do outside. It works in the background
 // (sky-back.ts), so that the page never waits for it, and knows the page only from what sky.ts says. The birds come from hunt.ts.
 
 const VERTEX = `#version 300 es
@@ -310,23 +310,27 @@ void main() {
   color = sum / 4.;
 }`
 
-// How much light gets from the sun (or moon) to every point of the air, past rock and cloud
+// How much light gets to every point of the air, past rock and cloud: red from the sun, green from the moon
 const RAYS = `${HASH}
-uniform float moon, lift;
-uniform vec2 place;
+uniform float moonlit, lift;
+uniform vec2 place, lune;
 uniform sampler2D cloudy, land;
 void main() {
-  float high = aspect < .8 ? .6 : .74;
-  vec2 p = vec2((uv.x - .5) * aspect, uv.y + sink), s = moon > .5 ? vec2(aspect * .27, high) : vec2(aspect * place.x, min(place.y, high));
-  float light = 0., all = 0.;
-  for (int i = 0; i < 56 * once; i++) {
-    float t = (float(i) + .5) / 56.;
-    vec2 q = mix(s, p, t), at = vec2(q.x / aspect + .5, q.y - sink);
-    float weight = 1.3 - t;
-    light += weight * (1. - textureLod(land, vec2(at.x, (q.y - lift) / .5), 0.).a * step(q.y - lift, .5)) * (1. - .9 * smoothstep(.1, .7, textureLod(cloudy, at, 0.).r));
-    all += weight;
+  vec2 p = vec2((uv.x - .5) * aspect, uv.y + sink), light = vec2(0.);
+  for (int k = 0; k < 2 * once; k++) {
+    if (k == 0 ? place.y < 0. : moonlit < .01) continue; // it is far below the horizon, and most of the time one of them is
+    vec2 s = k == 0 ? place : lune; s.x *= aspect;
+    float sum = 0., all = 0.;
+    for (int i = 0; i < 56 * once; i++) {
+      float t = (float(i) + .5) / 56.;
+      vec2 q = mix(s, p, t), at = vec2(q.x / aspect + .5, q.y - sink);
+      float weight = 1.3 - t;
+      sum += weight * (1. - textureLod(land, vec2(at.x, (q.y - lift) / .5), 0.).a * step(q.y - lift, .5)) * (1. - .9 * smoothstep(.1, .7, textureLod(cloudy, at, 0.).r));
+      all += weight;
+    }
+    light[k] = sum / all;
   }
-  color = vec4(light / all, 0., 0., 1.);
+  color = vec4(light, 0., 1.);
 }`
 
 // Everything with an edge is drawn at the full resolution of the screen. A page opens with the sky and the hills
@@ -360,11 +364,13 @@ float deer(vec2 q, float bow, float walk, float pace) {
   }
   return d;
 }
-// The air between the trees, brighter towards the sun
+// Where the light comes from: the sun, and at night the moon
+float shining() { return mix(place.x, lune.x, moonlit); }
+// The air between the trees, brighter towards it
 vec3 haze(vec2 p, float pale) {
   vec3 c = mix(mix(near, low, .34 + .16 * smoothstep(.1, .8, p.y)), mix(low, mid, .45), pale);
-  vec3 light = mix(sun, disc, moon * .6);
-  return mix(c, light, exp(-length((p - vec2(aspect * place.x, .62)) * vec2(.75, 1.1)) * 2.6) * (glow * .42 + moon * .12));
+  vec3 light = mix(sun, pearl, night * .6);
+  return mix(c, light, exp(-length((p - vec2(aspect * shining(), .62)) * vec2(.75, 1.1)) * 2.6) * (glow * .42 + moonlit * .12));
 }
 float ripple(float px, float d) { return (noise(vec2(px * 7. + time * .12, floor(d * (260. - 500. * d)) * 1.7 + time * .25)) - .5) * (.004 + .06 * d); }
 vec3 wooded(vec3 c, float pale) {
@@ -373,7 +379,7 @@ vec3 wooded(vec3 c, float pale) {
   // The lake mirrors what stands around it, broken up by long ripples. On the way down the near bank is lower on the
   // screen than the far shore, so it has a waterline of its own; between the two lies open water
   float water = step(y1, level), under = step(y2, level), wave = 0., below = level - y2;
-  float shine = smoothstep(.72, .78, noise(vec2(px * 5. + time * .1, y1 * 210.))) * .22 * (glow + .4 * moon + .2) * smoothstep(0., .02, level - y1);
+  float shine = smoothstep(.72, .78, noise(vec2(px * 5. + time * .1, y1 * 210.))) * .22 * (glow + .4 * moonlit + .2) * smoothstep(0., .02, level - y1);
   vec4 a = trees(x + (water > .5 ? ripple(px, level - y1) : 0.) / aspect, water > .5 ? 2. * level - y1 : y1);
   if (water > .5) y1 = 2. * level - y1;
   if (under > .5) { wave = ripple(px, below); y2 = 2. * level - y2; }
@@ -382,8 +388,8 @@ vec3 wooded(vec3 c, float pale) {
   vec3 one = mix(air, back, pale > .5 ? .27 : .4), two = mix(air, back, pale > .5 ? mix(.4, .55, roomy()) : .78), three = pale > .5 ? mix(near, back, .15) : near;
   one = mix(one, mix(air, back, pale > .5 ? .5 : .88), smoothstep(.86, 1.04, y1)); // the crowns, seen from outside
   // Light falls in long beams between the trunks
-  float u = px - aspect * place.x + (y1 - 1.3) * .62;
-  float beam = smoothstep(.5, .8, noise(vec2(u * 4.5 + time * .006, 2.)) * .75 + noise(vec2(u * 13. - time * .01, 9.)) * .3) * smoothstep(1.05, .75, y1) * smoothstep(.1, .5, y1) * (glow * .3 + moon * .13);
+  float u = px - aspect * shining() + (y1 - 1.3) * .62;
+  float beam = smoothstep(.5, .8, noise(vec2(u * 4.5 + time * .006, 2.)) * .75 + noise(vec2(u * 13. - time * .01, 9.)) * .3) * smoothstep(1.05, .75, y1) * smoothstep(.1, .5, y1) * (glow * .3 + moonlit * .13);
   vec3 light = mix(sun, disc, .4);
   float inside = step(y1, 1.05);
   c = mix(c, mix(air, light, beam * .8), inside);
@@ -481,30 +487,29 @@ vec3 wooded(vec3 c, float pale) {
   return c;
 }`
 const SCENE = (below: boolean) => `${HASH}
-uniform float glow, stars, moon, veil, lift, fall, phase, day;
-uniform vec2 place;
-uniform vec3 top, mid, low, sun, disc, far, near;
-uniform sampler2D cloudy, land, rays, wood;
+uniform float glow, stars, moon, moonlit, night, veil, lift, fall, phase, lean, bright, spin, day, turned;
+uniform vec2 place, lune;
+uniform vec3 top, mid, low, sun, disc, far, near, pearl;
+uniform sampler2D cloudy, land, before, rays, wood;
 float cover(float inside) { return clamp(inside / max(fwidth(inside), 1e-6) + .5, 0., 1.); }
 ${below ? BELOW : ""}
 void main() {
   float y = uv.y + sink; // the sky, which rises slowly as you scroll down; the land rises faster (lift)
-  float high = aspect < .8 ? .6 : .74; // below the scores on a phone
-  vec2 p = vec2((uv.x - .5) * aspect, y), s = vec2(aspect * place.x, min(place.y, high)), m = p - vec2(aspect * .27, high);
+  vec2 p = vec2((uv.x - .5) * aspect, y), s = vec2(aspect * place.x, place.y), m = p - vec2(aspect * lune.x, lune.y);
   float d = length(p - s), wide = length((p - s) * vec2(.42, 1.));
 
   vec3 c = mix(low, mid, smoothstep(.1, .42, y));
   c = mix(c, top, smoothstep(.35, 1., y));
   c = mix(c, sun, exp(-wide * 4.2) * glow * .85);
   c = mix(c, disc, exp(-wide * 11.) * glow * .55);
-  c = mix(c, disc, exp(-length(m) * 6.) * moon * .22);
+  c = mix(c, pearl, exp(-length(m) * 6.) * moonlit * .22);
 
-  // Long streaks of cloud, lit from below near the sun, and stars high up between them
-  float cloud = texture(cloudy, uv).r, lit = exp(-wide * 2.6), beam = texture(rays, uv).r;
-  vec2 cell = p * 26., at = floor(cell);
+  // Long streaks of cloud, lit from below near the sun, and stars high up between them, which turn with the night
+  float cloud = texture(cloudy, uv).r, lit = exp(-wide * 2.6); vec2 beam = texture(rays, uv).rg;
+  float turn = spin * .3; vec2 cell = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * (p + vec2(0., 1.2)) * 26., at = floor(cell);
   float r = hash(at), away = length(fract(cell) - .2 - .6 * vec2(hash(at + 3.), hash(at + 7.)));
   float star = step(.8, r) * (smoothstep(.055, .015, away) + .25 * smoothstep(.16, .0, away)) * (.6 + .4 * sin(time * (.6 + r) + r * 90.));
-  c += max(0., star) * step(.06, length(m) + 1. - step(.01, moon)) * smoothstep(mix(.5, .2, moon), .95, y) * stars * (1. - cloud);
+  c += max(0., star) * step(.06, length(m) + 1. - step(.01, moon)) * smoothstep(mix(.5, .2, night), .95, y) * stars * (1. - .4 * moonlit) * (1. - cloud);
   c = mix(c, mix(mix(mid, low, .3), sun, lit * .85), cloud * (.25 + .5 * lit) * min(1., glow * 1.6));
 
   // The sun, and three layers of land with haze between them
@@ -512,79 +517,45 @@ void main() {
   float seen = min(1., glow * 1.6) * mix(1., veil, smoothstep(.3, .5, s.y));
   c = mix(c, mix(sun, disc, .7), (exp(-max(0., d - .036) * 26.) * .5 + exp(-max(0., d - .036) * 9.) * .22) * seen);
   c = mix(c, mix(disc, vec3(1., .98, .92), .75 * smoothstep(.04, .0, d)), smoothstep(.04, .036, d) * seen);
-  // The moon: a flat disc with a few spots. Its shadow is a second, faint tone, as large as it really is today
-  vec2 ball = mat2(.94, -.34, .34, .94) * m / .05; float edge = cos(phase) * sqrt(max(0., 1. - ball.y * ball.y));
-  float shine = cover(phase < 3.1416 ? ball.x - edge : -ball.x - edge);
+  // The moon: a flat disc with a few spots. Its shadow is a second, faint tone, as large as it really is today.
+  // It leans over on its way, and its bright side always looks towards the sun
+  vec2 ball = mat2(cos(lean), sin(lean), -sin(lean), cos(lean)) * m / .05, face = mat2(cos(bright), sin(bright), -sin(bright), cos(bright)) * m / .05;
+  float shine = cover(face.x - cos(phase) * sqrt(max(0., 1. - face.y * face.y)));
   float spots = max(cover(.24 - length(ball - vec2(-.38, .3))), max(cover(.15 - length(ball - vec2(-.5, -.32))), max(cover(.19 - length(ball - vec2(.36, -.36))), cover(.11 - length(ball - vec2(.3, .42))))));
-  c = mix(c, mix(mix(c, disc, .14), mix(disc, mix(mid, disc, .6), spots * .55), shine), cover(.05 - length(m)) * moon * veil);
+  c = mix(c, mix(mix(c, pearl, .14), mix(pearl, mix(mid, pearl, .6), spots * .55), shine), cover(.05 - length(m)) * moon * mix(1., veil, smoothstep(.3, .5, lune.y)));
   // Daylight in the light theme is paler, so its land keeps its distance from the text
   float pale = smoothstep(.3, .7, top.g);
   float hill = y - lift;
-  vec4 g = hill < .5 ? texture(land, vec2(uv.x, max(hill, .002) / .5)) : vec4(0.);
+  vec2 on = vec2(uv.x, max(hill, .002) / .5);
+  vec4 g = hill < .5 ? mix(texture(before, on), texture(land, on), turned) : vec4(0.); // the shadows move with the light
   vec3 air = mix(mix(low, mid, .15), mix(sun, disc, .15), (.12 + .6 * lit) * min(1., glow * 1.2));
   vec3 body = g.b < .5 ? mix(near, far, g.b / .5) : mix(far, air, (g.b - .5) * 1.75);
   float window = step(.6, g.r) * step(g.b, .1);
-  body = mix(body, mix(sun, disc, .3), max(g.r * .36 * min(1., .2 + glow + .1 * moon), window));
+  body = mix(body, mix(sun, disc, .3), max(g.r * .36 * min(1., .2 + glow + .14 * moonlit), window));
   body = mix(body, vec3(1., .78, .42), window * (1. - pale) * .9);
   body = mix(body, mix(mid, low, .5), pale * .25 * smoothstep(.05, .3, fall)); // kept light behind the text
   c = mix(c, body, g.a);
   // Light that hangs in the air: more of it where there is more air in between
-  float air_light = beam * beam * mix(1., g.b * .8, g.a);
-  c = mix(c, sun, air_light * exp(-d * 2.6) * glow * .5);
-  c = mix(c, disc, air_light * exp(-length(m) * 3.2) * moon * .12);
+  vec2 air_light = beam * beam * mix(1., g.b * .8, g.a);
+  c = mix(c, sun, air_light.r * exp(-d * 2.6) * glow * .5);
+  c = mix(c, pearl, air_light.g * exp(-length(m) * 3.2) * moonlit * .12);
   ${below ? "if (fall > .001) c = wooded(c, pale);" : ""}
   color = vec4(c + (hash(gl_FragCoord.xy) - .5) / 160., 1.);
 }`
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-export type Look = { top: number[]; mid: number[]; low: number[]; sun: number[]; disc: number[]; far: number[]; near: number[]; glow: number; stars: number; moon: number; x: number; y: number }
-const COLOURS = ["top", "mid", "low", "sun", "disc", "far", "near"] as const, NUMBERS = ["glow", "stars", "moon", "x", "y"] as const
-const look = (colours: string, glow: number, stars: number, moon: number, x: number, y: number) =>
-  ({ ...Object.fromEntries(colours.split(" ").map((hex, i) => [COLOURS[i], rgb(hex)])), glow, stars, moon, x, y }) as Look
-
-// Colours in the order of COLOURS, then glow, stars, moon, and where the sun is.
-// Text stays readable in all of them: the dark ones are never bright, the light ones never dark.
-const SKIES = {
-  dark: {
-    dawn: look("#10123a #35265c #834867 #ffa98a #ffe6cc #5d3a78 #0e0a22", 0.6, 0.35, 0, 0.24, 0.235),
-    day: look("#0f1f4a #25407a #4e5f92 #ffb27c #ffefd4 #2f4a8c #0a1130", 0.42, 0, 0, 0.3, 0.72),
-    dusk: look("#120a2c #41175a #9e394c #ff8a4c #ffd9a0 #7d2549 #12061c", 0.75, 0.6, 0, 0.24, 0.245),
-    night: look("#050616 #101438 #2b2f66 #6a62b0 #f3ecff #282c6e #05060f", 0.1, 1, 1, 0.24, -0.2),
-  },
-  light: {
-    dawn: look("#f4effc #fff4ee #ffd9c8 #ffb08c #fff0d4 #eba5a2 #a8606f", 0.7, 0, 0, 0.24, 0.235),
-    day: look("#dcecfb #f0f7fd #fdf0e6 #ffdca6 #fffaea #93b8dc #4d7aa6", 0.55, 0, 0, 0.3, 0.72),
-    dusk: look("#f0e4f6 #ffeae4 #ffc6ae #ff9d78 #ffecd0 #f09a80 #a5505c", 0.75, 0, 0, 0.24, 0.245),
-    night: look("#e2e2f4 #eeecf9 #f3eaf3 #cfc6ea #ffffff #aaa4d6 #6a64a0", 0.1, 0, 1, 0.24, -0.2),
-  },
-}
-
-// The sky for this moment, blended between two of the four. theme.js works out which, and colours the page to match
-type Hour = keyof typeof SKIES.dark
-export type Time = { from: Hour; to: Hour; t: number }
-function skyAt(dark: boolean, { from, to, t }: Time): Look {
-  const skies = SKIES[dark ? "dark" : "light"]
-  const a = skies[from], b = skies[to], blend = {} as Look
-  for (const key of COLOURS) blend[key] = a[key].map((v, i) => mix(v, b[key][i], t))
-  for (const key of NUMBERS) blend[key] = mix(a[key], b[key], t)
-  return blend
-}
-
-// Tonight's moon, from the days since a known new moon: 0 is new, pi is full. Never quite new, or it would be gone
-function moonPhase() {
-  const month = 29.530588853, days = (((Date.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % month + month) % month
-  return Math.min(5.5, Math.max(0.78, (days / month) * 2 * Math.PI))
-}
+// The sky at a moment. theme.js works it out, and colours the page to match: see there for what everything means
+const COLOURS = ["top", "mid", "low", "sun", "disc", "far", "near", "pearl"] as const, NUMBERS = ["glow", "stars", "x", "y", "moonX", "moonY", "night", "moonlit", "risen", "moon"] as const, ANGLES = ["phase", "lean", "bright", "spin"] as const
+export type Look = Record<(typeof COLOURS)[number], number[]> & Record<(typeof NUMBERS)[number] | (typeof ANGLES)[number], number>
 
 // The land and the wood are drawn in narrow strips, one per frame, to go easy on small graphics chips
 const STRIPS = 24, ROWS = 96
 
 // What the painter knows about the page: how large the picture is and how sharp the screen, how far the page is scrolled
-// and how far it goes, how high the window is, and its theme. fixed is a time of day that somebody asked for
+// and how far it goes, how high the window is, its theme, and the sky at the moment that it shows
 export type World = {
   width: number; height: number; ratio: number; scroll: number; down: number; screen: number; aspect: number
-  dark: boolean; paused: boolean; hidden: boolean; game: boolean; time: Time; fixed: boolean
+  dark: boolean; paused: boolean; hidden: boolean; game: boolean; sky: Look; moment: number
 }
 // And what the page and the birds need to know about the picture: its colours, where the light is (0 to 1, from the top
 // left), and how far the land and the birds have risen
@@ -601,7 +572,7 @@ export type Host = {
   told(view: View): void
   hold(job?: Promise<void>): void // Firefox prepares the programs, and the page would wait for the birds
   sharp(value: number): void
-  picture(last: { dark: boolean; aspect: number; when: number; clock: number; picture: string }): void
+  picture(last: { dark: boolean; aspect: number; when: number; moment: number; clock: number; picture: string }): void
 }
 type Canvas = HTMLCanvasElement | OffscreenCanvas
 const blank = (w: number, h: number) => (typeof document === "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h })) as OffscreenCanvas
@@ -693,20 +664,22 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     return t
   }
   const cloudTexture = texture(0, gl.LINEAR), buffer = gl.createFramebuffer()
-  // Two pictures of the land: one is shown while the other is being traced for a new position of the sun
-  const lands = [texture(1, gl.LINEAR), texture(1, gl.LINEAR)], landBuffer = gl.createFramebuffer()
+  // Three pictures of the land: one turns into the next, while another is being traced for a new position of the sun
+  const lands = [texture(1, gl.LINEAR), texture(1, gl.LINEAR), texture(7, gl.LINEAR)], landBuffer = gl.createFramebuffer()
   const heightTexture = texture(3, gl.LINEAR), heightBuffer = gl.createFramebuffer()
   const rayTexture = texture(2, gl.LINEAR), rayBuffer = gl.createFramebuffer()
   const woodTexture = texture(4, gl.LINEAR), woodBuffer = gl.createFramebuffer()
   // The sky itself changes slowly. It is kept as a picture, and the birds are put on a copy of it
   const viewTexture = texture(6, gl.LINEAR), viewBuffer = gl.createFramebuffer(), stamp = stamper(gl, stamped, 5, 1)
+  const SET = ["stars", "moon", "moonlit", "night", ...ANGLES] as const
   let at: Record<string, WebGLUniformLocation | null> = {}
   function use(p: typeof scene) {
     gl!.useProgram(p.made)
     for (const [k, name] of ["cloudy", "land", "rays", "heights", "wood"].entries()) if (k !== 3) gl!.uniform1i(p.at(name), k)
     if (p === traced) return
+    gl!.uniform1i(p.at("before"), 7)
     scene = p
-    at = Object.fromEntries(["time", "aspect", "sink", "glow", "stars", "moon", "veil", "lift", "fall", "phase", "day", "place", ...COLOURS].map((name) => [name, p.at(name)]))
+    at = Object.fromEntries(["time", "aspect", "sink", "glow", "veil", "lift", "fall", "day", "place", "lune", "turned", ...SET, ...COLOURS].map((name) => [name, p.at(name)]))
   }
   use(traced)
   use(scene)
@@ -733,10 +706,19 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     if (world.paused) wake()
   }
   const cloudAt = [cloudy.at("time"), cloudy.at("aspect"), cloudy.at("sink")]
-  const rayAt = Object.fromEntries(["aspect", "sink", "lift", "moon", "place"].map((name) => [name, traced.at(name)]))
-  let planted = ROWS, woods = [1, 1], small = [1, 1], tiny = [1, 1], size = [1, 1], shown = 0, strip = STRIPS, light = [0, 0, 0], ready = false, bare = true, area = [1, 1], empty = true
+  const rayAt = Object.fromEntries(["aspect", "sink", "lift", "moonlit", "place", "lune"].map((name) => [name, traced.at(name)]))
+  let planted = ROWS, woods = [1, 1], small = [1, 1], tiny = [1, 1], size = [1, 1], shown = 0, turned = 1, strip = STRIPS, light = [0, 0, 0], ready = false, bare = true, area = [1, 1], empty = true
+  // Where things are in the picture. The sun and the moon stay beside the text, over the valley, and on a phone below the scores
+  const places = () => {
+    const wide = area[0] / area[1], roomy = Math.min(1, Math.max(0, (wide - 0.8) / 0.7)), high = wide < 0.8 ? 0.6 : 0.74
+    const put = (x: number, y: number) => [mix(0.2, 0.33, roomy) + mix(0.2, 0.1, roomy) * x, 0.205 + (high - 0.205) * y]
+    const sun = put(look.x, look.y), moon = put(look.moonX, look.moonY), day = Math.min(1, Math.max(0, (look.y + 0.3) / 0.25))
+    // What lights the land and the birds. In a night without a moon it comes from high up
+    const lamp = sun.map((v, i) => mix(mix([0.33, high][i], moon[i], look.risen), v, day))
+    return { sun, moon, lamp }
+  }
   const sunward = () => {
-    const up = look.moon > 0.5 ? 0.75 : Math.max(0.36, look.y * 1.05), v = [0.85, up, -0.12], l = Math.hypot(...v)
+    const [x, y] = places().lamp, v = [0.85 + (x - 0.33) * 2.2, Math.max(0.36, y * 1.05), -0.12], l = Math.hypot(...v)
     return v.map((x) => x / l)
   }
   // The wood never changes, so it is drawn once for every window size, also in strips
@@ -767,7 +749,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl!.uniform1f(land.at("aspect"), width)
     gl!.uniform3fv(land.at("sunward"), light)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, landBuffer)
-    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, lands[1 - shown], 0)
+    gl!.framebufferTexture2D(gl!.FRAMEBUFFER, gl!.COLOR_ATTACHMENT0, gl!.TEXTURE_2D, lands[(shown + 1) % 3], 0)
     gl!.viewport(0, 0, size[0], size[1])
     gl!.enable(gl!.SCISSOR_TEST)
     const from = Math.floor((size[0] * strip) / STRIPS)
@@ -775,9 +757,12 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
     gl!.disable(gl!.SCISSOR_TEST)
     if (++strip < STRIPS) return
-    shown = 1 - shown
+    gl!.activeTexture(gl!.TEXTURE7)
+    gl!.bindTexture(gl!.TEXTURE_2D, lands[shown])
+    shown = (shown + 1) % 3
     gl!.activeTexture(gl!.TEXTURE1)
     gl!.bindTexture(gl!.TEXTURE_2D, lands[shown])
+    turned = bare ? 1 : 0
     bare = false
     if (!ready) {
       ready = true
@@ -801,8 +786,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl!.deleteBuffer(store)
     gl!.deleteSync(sent)
   }
-  const look = skyAt(world.dark, world.time), view: View = { look, light: [0.74, 0.76], sink: 0, rise: 0 }
-  let to = skyAt(world.dark, world.time), wasDark = world.dark, wasTime = world.time
+  const look = structuredClone(world.sky), view: View = { look, light: [0.74, 0.76], sink: 0, rise: 0 }
   let clock = memory.clock ?? 40 + Math.random() * 200, visit = 0, dusk = 1, fall = 0, moving = false
 
   // How much of the way there is to go: the whole page, or one screen on a short one. The lake is always at the very bottom
@@ -810,13 +794,15 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
   // seconds since the last time; 0 without animation, which finishes everything at once
   function draw(seconds: number) {
     const still = !seconds, ease = still ? 1 : 1 - 0.92 ** (seconds * 60), aspect = area[0] / area[1], now = performance.now()
-    if (wasDark !== world.dark || wasTime !== world.time) { wasDark = world.dark; wasTime = world.time; to = skyAt(wasDark, wasTime) }
+    const to = world.sky
     gl!.useProgram(scene.made)
     for (const key of COLOURS) {
       look[key] = look[key].map((v, i) => v + (to[key][i] - v) * ease)
       gl!.uniform3fv(at[key], look[key])
     }
     for (const key of NUMBERS) look[key] += (to[key] - look[key]) * ease
+    for (const key of ANGLES) { const off = to[key] - look[key]; look[key] += (off - 2 * Math.PI * Math.round(off / (2 * Math.PI))) * ease } // the short way round
+    turned = still ? 1 : Math.min(1, turned + 1 / STRIPS) // as long as the next picture of the land takes
     // Calmer once you scroll down to read
     const read = Math.min(1, world.scroll / (world.screen * 0.7))
     dusk += (1 - 0.35 * read - dusk) * ease
@@ -825,19 +811,19 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     if (fall < 0.0005) fall = 0
     const sink = -0.3 * fall, lift = 0.6 * fall
     gl!.uniform1f(at.glow, look.glow * dusk)
-    const high = aspect < 0.8 ? 0.6 : 0.74
+    const { sun, moon, lamp } = places()
     view.sink = 0.9 * fall
     view.rise = 1.7 * fall
     gl!.uniform1f(at.lift, lift)
-    gl!.uniform1f(at.phase, moonPhase())
+    gl!.uniform1f(at.turned, turned)
     gl!.uniform1f(at.day, visit)
     gl!.uniform1f(at.fall, planted < ROWS ? 0 : fall)
-    view.light = look.moon > 0.5 ? [0.77, 1 - high + sink] : [0.5 + look.x, 1 - Math.min(look.y, high) + sink]
-    gl!.uniform1f(at.stars, look.stars)
-    gl!.uniform1f(at.moon, look.moon)
+    view.light = [0.5 + lamp[0], 1 - lamp[1] + sink]
+    for (const key of SET) gl!.uniform1f(at[key], look[key])
     // A high sun or moon is faint where it would be behind text: on narrow pages, and once you read on
     gl!.uniform1f(at.veil, (aspect < 1.25 && !world.game ? 0.25 : 1) * (1 - 0.6 * read))
-    gl!.uniform2f(at.place, look.x, look.y)
+    gl!.uniform2f(at.place, sun[0], sun[1])
+    gl!.uniform2f(at.lune, moon[0], moon[1])
     for (const [i, value] of [clock, aspect, sink].entries()) {
       gl!.useProgram(cloudy.made)
       gl!.uniform1f(cloudAt[i], value)
@@ -858,8 +844,9 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl!.uniform1f(rayAt.aspect, aspect)
     gl!.uniform1f(rayAt.sink, sink)
     gl!.uniform1f(rayAt.lift, lift)
-    gl!.uniform1f(rayAt.moon, look.moon)
-    gl!.uniform2f(rayAt.place, look.x, look.y)
+    gl!.uniform1f(rayAt.moonlit, look.moonlit)
+    gl!.uniform2f(rayAt.place, sun[0], sun[1])
+    gl!.uniform2f(rayAt.lune, moon[0], moon[1])
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, rayBuffer)
     gl!.viewport(0, 0, tiny[0], tiny[1])
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
@@ -868,7 +855,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl!.viewport(0, 0, area[0], area[1])
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
     empty = false
-    if (!pictured && !fall && (still ? wood : now - started > 2200) && !world.fixed) { pictured = true; picture() }
+    if (!pictured && !fall && (still ? wood : now - started > 2200)) { pictured = true; picture() }
   }
 
   // What the visitor sees: the sky as it was drawn last, and on it the birds where they are now
@@ -886,7 +873,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
   const started = performance.now()
   async function picture() {
     try {
-      const theme = world.dark, top = look.top, w = Math.min(1600, area[0]), h = Math.round((w * area[1]) / area[0]), pixels = new Uint8Array(w * h * 4)
+      const theme = world.dark, { moment } = world, top = look.top, w = Math.min(1600, area[0]), h = Math.round((w * area[1]) / area[0]), pixels = new Uint8Array(w * h * 4)
       const less = gl!.createRenderbuffer(), target = gl!.createFramebuffer()
       gl!.bindRenderbuffer(gl!.RENDERBUFFER, less)
       gl!.renderbufferStorage(gl!.RENDERBUFFER, gl!.RGBA8, w, h)
@@ -906,7 +893,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
       if (Math.abs(red / 255 - top[0]) + Math.abs(green / 255 - top[1]) + Math.abs(blue / 255 - top[2]) > 0.25) return
       const file = await (small.convertToBlob?.({ type: "image/jpeg", quality: 0.82 }) ?? new Promise<Blob | null>((r) => (small as unknown as HTMLCanvasElement).toBlob(r, "image/jpeg", 0.82))), reader = new FileReader()
       if (!file) return
-      reader.onload = () => host.picture({ dark: theme, aspect: world.aspect, when: Date.now(), clock, picture: reader.result as string })
+      reader.onload = () => host.picture({ dark: theme, aspect: world.aspect, when: Date.now(), moment, clock, picture: reader.result as string })
       reader.readAsDataURL(file)
     } catch { /* the same */ }
   }
@@ -937,13 +924,15 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
   }
 
   // Without animation the sky stands still, but in the game the birds still fly
-  const running = () => (!world.paused || world.game) && !world.hidden
+  // While somebody moves the time it follows by hand
+  let lively = 0
+  const running = () => (!world.paused || world.game || performance.now() < lively) && !world.hidden
   let frame = 0, last = 0, once = 0
   function loop(now: number) {
     frame = running() ? requestAnimationFrame(loop) : 0
-    const busy = !ready || strip < STRIPS || (wood && planted < ROWS), still = world.paused
-    if (!still) moving = Math.abs(goal() - fall) > 0.0004
-    if (!ready || building) before = 0
+    const busy = !ready || strip < STRIPS || (wood && planted < ROWS), pushed = now < lively, still = world.paused && !pushed
+    if (!still) moving = pushed || Math.abs(goal() - fall) > 0.0004
+    if (!ready || building || pushed) before = 0
     else if (!settled) watch(now)
     if (building && ready) return
     // Every new picture makes the browser put the whole page together again, so the sky waits for the birds. It drifts
@@ -952,7 +941,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     if (!still && now - last >= (busy ? 0 : moving ? 10.5 : 27) && (busy || flown || !host.fly)) {
       const seconds = Math.min(0.1, Math.max(0.001, (now - last) / 1000))
       last = now
-      clock += seconds
+      if (!world.paused) clock += seconds
       if (fall > 0.7) visit += seconds // the deer waits until you are there
       draw(seconds)
     } else if (!flown) return
@@ -988,7 +977,7 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rayTexture, 0)
     size = [area[0], Math.ceil(area[1] / 2)]
     gl.activeTexture(gl.TEXTURE1)
-    for (const t of [lands[1 - shown], lands[shown]]) {
+    for (const t of [lands[(shown + 1) % 3], lands[(shown + 2) % 3], lands[shown]]) {
       gl.bindTexture(gl.TEXTURE_2D, t)
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size[0], size[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
     }
@@ -1015,6 +1004,8 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
   host.staged(view)
   wake()
   listen((next) => {
+    // Time itself goes on so slowly that nobody sees a step
+    if (next.sky && Math.abs(next.sky.x - look.x) + Math.abs(next.sky.y - look.y) + Math.abs(next.sky.moonX - look.moonX) + Math.abs(next.sky.moonY - look.moonY) > 0.004 && ready) { lively = performance.now() + 1200; if (!frame) wake() }
     if (next.width ?? next.height ?? next.ratio) { clearTimeout(later); later = setTimeout(resize, 150) }
     if ("game" in next) grow()
     if (world.paused || "paused" in next || "hidden" in next || "game" in next) wake()

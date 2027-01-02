@@ -16,6 +16,8 @@ export type Page = {
   stars?: number
   pub?: Publication
   repo?: Repo
+  icon?: string
+  best?: number // its place among the projects that come first, see data/my-projects.json
 }
 
 const slugify = (title: string) => title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
@@ -41,15 +43,21 @@ const titleOf = (repo: Repo) => {
   return heading && heading.length <= 100 ? heading : repo.name.replace(/[-_]+/g, " ")
 }
 
+const icons: Record<string, string> = mine.icons
+
 export const PROJECTS: Page[] = REPOS.map((repo) => {
   const slug = slugify(repo.name)
-  return { slug, href: `/projects/${slug}/`, title: titleOf(repo), summary: repo.description, date: new Date(repo.created), tags: [repo.language, ...repo.topics.filter((topic) => topic !== repo.language.toLowerCase())].filter(Boolean), repoUrl: repo.url, stars: repo.stars >= STARS_SHOWN_FROM ? repo.stars : undefined, repo }
+  const best = mine.best.indexOf(repo.name)
+  return { icon: icons[repo.name] ?? "code", best: best < 0 ? undefined : best, slug, href: `/projects/${slug}/`, title: titleOf(repo), summary: repo.description, date: new Date(repo.created), tags: [repo.language, ...repo.topics.filter((topic) => topic !== repo.language.toLowerCase())].filter(Boolean), repoUrl: repo.url, stars: repo.stars >= STARS_SHOWN_FROM ? repo.stars : undefined, repo }
 }).sort(newest)
 
 // Projects without a repository only link to where they live
 export const PROJECT_LIST: Page[] = [
   ...PROJECTS,
-  ...mine.extra.map((item) => ({ slug: "", href: item.url, title: item.title, summary: item.summary, date: new Date(item.date), tags: item.tags })),
+  ...mine.extra.map((item) => ({ slug: "", href: item.url, title: item.title, summary: item.summary, date: new Date(item.date), tags: item.tags, icon: item.icon })),
 ].sort(newest)
+
+// The best ones first, then whatever order they were in
+export const bestFirst = (a: Page, b: Page) => (a.best ?? 99) - (b.best ?? 99)
 
 export const paths = (pages: Page[]) => pages.map((page, i) => ({ params: { slug: page.slug }, props: { page, newer: pages[i - 1], older: pages[i + 1] } }))

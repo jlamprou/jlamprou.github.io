@@ -26,9 +26,9 @@ const education = [
 ]
 
 const service = [
-  "Co-supervised undergraduate and PhD theses in the Parasecurity Group, including work on smart-contract vulnerability detection and Mamba-based intrusion detection on raw network traffic",
-  "Consultant on multiple EU Horizon Europe projects and proposals",
-  "Reviewer for an ICLR 2026 workshop",
+  { name: "Supervision", icon: "degree", text: "Co-supervised undergraduate and PhD theses in the Parasecurity Group, including work on smart-contract vulnerability detection and Mamba-based intrusion detection on raw network traffic" },
+  { name: "Consulting", icon: "briefcase", text: "Consultant on multiple EU Horizon Europe projects and proposals" },
+  { name: "Reviewing", icon: "eye", text: "Reviewer for an ICLR 2026 workshop" },
 ]
 
 function formatWorkDate(input: Date | string) {
@@ -53,11 +53,13 @@ function formatWorkDate(input: Date | string) {
           {work.map((entry) => (
             <li>
               <span class="badge"><Icon name={icons[entry.slug] ?? "briefcase"} /></span>
-              <div class="panel">
-                <div class="when"><Icon name="calendar" />{entry.data.dateLabel ?? `${formatWorkDate(entry.data.dateStart)} – ${formatWorkDate(entry.data.dateEnd)}`}</div>
-                <h3>{entry.data.role}</h3>
-                <div class="where">{entry.data.company}</div>
-                <article style="margin-top:12px"><entry.Content /></article>
+              <div class="panel split">
+                <div>
+                  <h3>{entry.data.role}</h3>
+                  <div class="where">{entry.data.company}</div>
+                  <div class="when"><Icon name="calendar" />{entry.data.dateLabel ?? `${formatWorkDate(entry.data.dateStart)} – ${formatWorkDate(entry.data.dateEnd)}`}</div>
+                </div>
+                <article><entry.Content /></article>
               </div>
             </li>
           ))}
@@ -65,25 +67,27 @@ function formatWorkDate(input: Date | string) {
       </section>
       <section class="section">
         <Heading icon="degree" title="Education" />
-        <ul class="timeline">
+        <ul class="three degrees">
           {education.map((item) => (
-            <li>
-              <span class="badge"><Icon name="degree" /></span>
-              <div class="panel">
-                <div class="when"><Icon name="calendar" />{item.date}</div>
-                <h3>{item.title}</h3>
-                <div class="where">{item.place}</div>
-                {item.text && <p style="margin-top:12px;max-width:68ch">{item.text}</p>}
-              </div>
+            <li class="panel">
+              <h3>{item.title}</h3>
+              <div class="where">{item.place}</div>
+              <div class="when"><Icon name="calendar" />{item.date}</div>
+              {item.text && <p>{item.text}</p>}
             </li>
           ))}
         </ul>
       </section>
       <section class="section">
         <Heading icon="users" title="Supervision and service" />
-        <ul class="panel plain">
-          {service.map((item) => <li>{item}</li>)}
-        </ul>
+        <dl class="panel skills">
+          {service.map((item) => (
+            <div>
+              <dt><Icon name={item.icon} />{item.name}</dt>
+              <dd>{item.text}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
     </div>
   </div>

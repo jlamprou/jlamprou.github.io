@@ -8,12 +8,15 @@ type Project = {
   tags: string[]
   year: number
   note?: string
+  language?: string
+  icon: string
+  best: boolean
 }
 
 type Props = {
   tags: string[]
   projects: Project[]
-  icons: { calendar: string; star: string } // drawn in the page itself, see icons.ts
+  icons: { calendar: string; star: string; code: string } // drawn in the page itself, see icons.ts
 }
 
 export default function SearchCollection(props: Props) {
@@ -44,16 +47,20 @@ export default function SearchCollection(props: Props) {
         </div>
       </div></Show>
       <Show when={shown().length} fallback={<p>No project matches. Try another word or clear the filter.</p>}>
-        <ul class="panel rows">
+        <ul class="panel rows projects">
           <For each={shown()}>
             {(project) => (
-              <li>
-                <div class="when"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.calendar} />{project.year}</div>
+              <li classList={{ best: project.best }}>
+                <span class="badge"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={project.icon} /></span>
                 <a class="go" href={project.href}>
                   <h3>{project.title}</h3>
-                  <p class="soft" style={{ "margin-top": "6px", "max-width": "68ch" }}>{project.summary}</p>
-                  <Show when={project.note}><p class="fact"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.star} />{project.note}</p></Show>
+                  <p class="soft">{project.summary}</p>
                 </a>
+                <div class="marks">
+                  <div class="when"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.calendar} />{project.year}</div>
+                  <Show when={project.note}><div class="fact"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.star} />{project.note}</div></Show>
+                  <Show when={project.language}><div class="soft"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" innerHTML={props.icons.code} />{project.language}</div></Show>
+                </div>
               </li>
             )}
           </For>

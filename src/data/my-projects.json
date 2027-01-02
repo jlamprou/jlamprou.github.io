@@ -2,12 +2,15 @@
   "user": "jlamprou",
   "repos": ["flock-benchmark", "Infini-Attention", "Fourier-Analysis-Networks-FAN", "HRVBioFeedback", "modern-tabnet"],
   "hide": [],
+  "best": ["flock-benchmark", "Infini-Attention"],
+  "icons": { "flock-benchmark": "bird", "Infini-Attention": "infinity", "Fourier-Analysis-Networks-FAN": "wave", "HRVBioFeedback": "pulse", "modern-tabnet": "table" },
   "extra": [
     {
       "title": "Greek Elections 2023: Twitter Sentiment Platform",
       "summary": "A public platform that analysed tweets about the 2023 Greek elections with zero-shot classification.",
       "url": "https://grelections.parasecurity.edu.gr/",
       "date": "2023-05-15",
+      "icon": "chat",
       "tags": ["Sentiment Analysis", "Zero-shot Learning"]
     }
   ]

@@ -3,17 +3,13 @@ import PageLayout from "@layouts/PageLayout.astro"
 import Icon from "@components/Icon.astro"
 import Heading from "@components/Heading.astro"
 import Hunt from "@components/Hunt.astro"
+import Bars from "@components/Bars.astro"
 import { SITE, SOCIALS } from "@consts"
-import { PROJECTS } from "../entries"
-import { STARS_SHOWN_FROM } from "../github"
+import { PROJECTS, bestFirst } from "../entries"
 import { homeSchema } from "../seo"
 
-// The benchmark first, then the most starred GitHub projects
-const FIRST = "flock-benchmark"
-const code = PROJECTS
-  .map((page) => ({ href: page.href, title: page.title.split(":")[0], summary: page.summary, stars: page.repo?.stars ?? 0, first: page.slug === FIRST }))
-  .sort((a, b) => +b.first - +a.first || b.stars - a.stars)
-  .slice(0, 5)
+// The two best in large, then the most starred GitHub projects
+const code = [...PROJECTS].sort((a, b) => bestFirst(a, b) || (b.repo?.stars ?? 0) - (a.repo?.stars ?? 0)).slice(0, 5)
 
 const skills = [
   { name: "Architectures", icon: "layers", text: "Transformers, state-space models (Mamba), linear and alternative attention, Mixture of Experts" },
@@ -22,12 +18,6 @@ const skills = [
   { name: "Reinforcement learning", icon: "loop", text: "Multi-agent and multi-objective RL" },
   { name: "Systems", icon: "server", text: "FastAPI, Docker, SQL and NoSQL, quantisation (llama.cpp, GGUF)" },
   { name: "Programming", icon: "terminal", text: "Python, C/C++, Java, Bash" },
-]
-
-// F1 scores from Table 1 of the White-Basilisk paper
-const benchmarks = [
-  { name: "PRIMEVUL", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.291, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.181 }] },
-  { name: "BigVul", scores: [{ model: "White-Basilisk", size: "200M", f1: 0.949, mine: true }, { model: "StarCoder2", size: "7B", f1: 0.683 }] },
 ]
 ---
 
@@ -47,12 +37,17 @@ const benchmarks = [
   <section class="band">
     <div class="wrap panel about">
       <div class="face"><img src="/me.png" alt="Portrait of Ioannis Lamprou" width="591" height="591" decoding="async" /></div>
-      <div>
-        <Heading icon="pin" title="Now" />
-        <p>I am a Doctoral Candidate at the <b>Universitat Politècnica de Catalunya (UPC)</b>, in the <a class="link" href="https://cordis.europa.eu/project/id/101226860">GENOME</a> MSCA Doctoral Network. I work on multi-agent, multi-objective reinforcement learning that lets cellular networks optimise themselves. Until December 2027 I am on a research stay at the AI Institute of the <b>Barcelona Supercomputing Center (BSC)</b>.</p>
-        <Heading icon="clock" title="Before" />
-        <p>My focus has been efficient alternatives to standard LLM architectures. At <b>Dienekes</b> I researched new attention schemes and reasoning mechanisms for models that run on limited resources. Before that, at <b>T.S.I.</b>, I led the Parasecurity Group's LLM research on Mixture of Experts, alternative attention and state-space hybrids, which produced <a class="link" href="/publications/white-basilisk/">White-Basilisk</a>.</p>
-        <p>Alongside Dienekes, I was Lead ML Engineer at <b>TLScope</b>, a cybersecurity startup incubated at ESA BIC Greece. I started out in NLP research at <b>FORTH</b>. <a class="link" href="/work/">Full experience</a></p>
+      <div class="parts">
+        <div>
+          <Heading icon="pin" title="Now" />
+          <p>I am a Doctoral Candidate at the <b>Universitat Politècnica de Catalunya (UPC)</b>, in the <a class="link" href="https://cordis.europa.eu/project/id/101226860">GENOME</a> MSCA Doctoral Network. I work on multi-agent, multi-objective reinforcement learning that lets cellular networks optimise themselves. Until December 2027 I am on a research stay at the AI Institute of the <b>Barcelona Supercomputing Center (BSC)</b>.</p>
+        </div>
+        <div>
+          <Heading icon="clock" title="Before" />
+          <p>My focus has been efficient alternatives to standard LLM architectures. At <b>Dienekes</b> I researched new attention schemes and reasoning mechanisms for models that run on limited resources. Before that, at <b>T.S.I.</b>, I led the Parasecurity Group's LLM research on Mixture of Experts, alternative attention and state-space hybrids, which produced <a class="link" href="/publications/white-basilisk/">White-Basilisk</a>.</p>
+          <p>Alongside Dienekes, I was Lead ML Engineer at <b>TLScope</b>, a cybersecurity startup incubated at ESA BIC Greece. I started out in NLP research at <b>FORTH</b>.</p>
+          <div class="meta"><a class="tool" href="/work/">Full experience<Icon name="arrow" /></a></div>
+        </div>
       </div>
     </div>
   </section>
@@ -67,21 +62,7 @@ const benchmarks = [
           <p>My MSc thesis: a model with only 200 million parameters that finds vulnerable code better than StarCoder2, which is 35 times larger. It was pretrained on a single GPU.</p>
           <div class="meta"><a class="tool" href="https://www.helpnetsecurity.com/2025/07/31/white-basilisk-ai-vulnerability-detection/" target="_blank" rel="noopener"><Icon name="news" />Help Net Security</a></div>
         </div>
-        <div class="bars">
-          {benchmarks.map((b) => (
-            <div>
-              <h4>{b.name}</h4>
-              {b.scores.map((s) => (
-                <div class="score">
-                  <span>{s.model} <span class="soft">{s.size}</span></span>
-                  <span class="track"><span class:list={["bar", { me: s.mine }]} style={`width:${s.f1 * 100}%`}></span></span>
-                  <b class:list={{ mine: s.mine }}>{s.f1}</b>
-                </div>
-              ))}
-            </div>
-          ))}
-          <p class="note soft">F1 score for finding vulnerable code, on a scale from 0 to 1. Higher is better.</p>
-        </div>
+        <Bars />
       </div>
       <div class="three">
         <div class="panel card">
@@ -109,11 +90,11 @@ const benchmarks = [
       <Heading icon="github" title="GitHub projects" href="/projects/" more="All projects" />
       <div class="three code">
         {code.map((item) => (
-          <div class:list={["panel card", { wide: item.first }]}>
-            <span class="badge"><Icon name="code" /></span>
-            <h3><a href={item.href}>{item.title}</a></h3>
+          <div class:list={["panel card", { best: item.best !== undefined }]}>
+            <span class="badge"><Icon name={item.icon!} /></span>
+            <h3><a href={item.href}>{item.title.split(":")[0]}</a></h3>
             <p>{item.summary}</p>
-            {item.stars >= STARS_SHOWN_FROM && <p class="fact"><Icon name="star" />{item.stars} stars</p>}
+            {item.stars && <p class="fact"><Icon name="star" />{item.stars} stars</p>}
           </div>
         ))}
       </div>

@@ -20,7 +20,9 @@ Every push to `main` is published by GitHub Actions. Once a day the same workflo
 | Place | What it is |
 |---|---|
 | `src/content`, `src/data` | the text of the pages, publications, projects and the game's records |
-| `src/scripts/sky.ts` | the landscape, drawn with WebGL: its colours follow the time of day |
+| `public/js/theme.js` | where the sun and the moon stand right now, and the colours of the sky and the page that follow from it |
+| `src/scripts/sky.ts`, `sky-paint.ts` | the landscape, drawn with WebGL |
+| `src/scripts/hours.ts` | the strip that moves the time of day and the moon |
 | `src/scripts/hunt.ts`, `hunt-sim.ts` | the game and its birds |
 | `src/scripts/lab*.ts` | Flock Lab: matches (`lab.ts`), the leaderboard (`lab-board.ts`), training (`lab-train.ts`), the code editor (`lab-code.ts`) |
 | `src/scripts/lab-program.ts`, `py-worker.ts` | training in the browser: the buttons write a `train.py`, and Python runs it, on several cores or on the graphics card |

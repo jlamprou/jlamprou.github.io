@@ -27,6 +27,7 @@
     {
       "match": "2507.08540",
       "slug": "white-basilisk",
+      "best": { "number": "200M", "unit": "parameters", "text": "35 times smaller than StarCoder2, and better at finding vulnerable code. It was pretrained on a single GPU." },
       "press": [
         {
           "outlet": "Help Net Security",

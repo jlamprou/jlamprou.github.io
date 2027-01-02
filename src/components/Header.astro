@@ -20,10 +20,31 @@ const github = SOCIALS.find((social) => social.NAME === "GitHub")!
     </nav>
     <div class="side">
       <a class="round" href={github.HREF} target="_blank" rel="me noopener" aria-label="GitHub"><Icon name="github" /></a>
+      <button id="hours-button" class="round" type="button" aria-expanded="false" aria-controls="hours" aria-label="Time of day and moon" title="Time of day and moon" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="way" d="M3 18a9 9 0 0 1 18 0" /><path class="ground" d="M1 18h22" /><path class="body" /></svg>
+      </button>
       <button id="header-theme-button" class="round theme" aria-label="Switch between light and dark theme">
         <Icon name="sun" class="sun" />
         <Icon name="moon" class="moon" />
       </button>
+    </div>
+    <div id="hours" class="panel" role="group" aria-label="Time of day and moon" hidden>
+      <div class="says"><b class="time"></b><span class="part" data-fits={"Early morning\nLate evening"}></span><button class="live" type="button" data-fits={"Back to now\nLive"}></button></div>
+      <div class="track">
+        <div class="day" role="slider" tabindex="0" aria-label="Time of day" aria-valuemin="0" aria-valuemax="1439">
+          <canvas width="145" height="48"></canvas>
+          <svg aria-hidden="true">
+            <path class="ground" /><path class="moon-way" /><path class="sun-way" /><path class="now" />
+            <g class="moon"><circle r="8" /><path /></g><g class="sun"><circle class="shine" r="16" /><circle r="8.5" /></g>
+          </svg>
+        </div>
+        <div class="ends" aria-hidden="true"><span></span><span></span></div>
+      </div>
+      <div class="moons">
+        <div class="month" role="slider" tabindex="0" aria-label="Day of the moon" aria-valuemin="0" aria-valuemax="29"><svg aria-hidden="true"></svg></div>
+        <span class="phase"></span><span class="date"></span>
+      </div>
+      <button class="round close" type="button" aria-label="Close"><Icon name="x" /></button>
     </div>
   </div>
 </header>

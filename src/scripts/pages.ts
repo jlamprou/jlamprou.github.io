@@ -2,6 +2,7 @@
 // starting them again would keep the graphics card busy for a second or two, on every page.
 import { enterPage, startSky } from "./sky"
 import { startHunt } from "./hunt"
+import { startHours } from "./hours"
 import { startReveal } from "./reveal"
 import { startGlide, stopGlide } from "./glide"
 import { drawLogo, showLoading } from "./loading"
@@ -47,6 +48,7 @@ export function startPages() {
   startSky($("#flock") as HTMLCanvasElement)
   begin()
   startGlide()
+  startHours()
 
   const own = files(document), fresh = () => Math.random().toString(36).slice(2)
   // Every entry of the history remembers how far its page was scrolled
