@@ -2,8 +2,10 @@
 import CodeBox from "../../../components/CodeBox.astro"
 import "@styles/global.css"
 import "@styles/lab.css"
+import "@styles/lab-sky.css"
 import BaseHead from "@components/BaseHead.astro"
 import Icon from "@components/Icon.astro"
+import Hours from "@components/Hours.astro"
 const repo = "https://github.com/jlamprou/flock-benchmark"
 const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leaderboard"], ["train", "Train your own"]]
 ---
@@ -46,9 +48,31 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
               <button id="one" class="b" type="button" title="Hold it, and go one twentieth of a second further. Or the right arrow">Step</button>
               <button id="again" class="b" type="button" title="The same two, from another start"><Icon name="loop" />New match</button>
               <fieldset class="switch"><legend class="sr">Speed</legend><label title="Quarter speed"><input type="radio" name="speed" value="0.25" />¼×</label><label title="Normal speed"><input type="radio" name="speed" value="1" checked />1×</label><label title="Twice as fast"><input type="radio" name="speed" value="2" />2×</label><label title="Four times as fast"><input type="radio" name="speed" value="4" />4×</label></fieldset>
+              <span class="extras">
+              <button id="fly" class="b main" type="button" title="You are the falcon, against these birds"><span data-fits={"Fly it yourself\nStop flying"}>Fly it yourself</span></button>
+              <button id="to-sky" class="b" type="button" title="The same match, painted"><Icon name="brush" />See it in the sky</button>
+              <button id="to-clip" class="b" type="button" title="The best seconds of this match as a video"><Icon name="film" />Make a clip</button>
+              </span>
               <span class="count"><b id="caught">0</b> caught in <span id="clock">0:00</span></span>
             </div>
-            <div class="sky-box"><canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Choose an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas><div id="sky-tools" class="sky-tools" role="group" aria-label="The view"><button type="button" aria-label="Closer" title="Closer. Or Ctrl and the wheel, or two fingers"><i class="plus"></i></button><button type="button" aria-label="Further away" title="Further away"><i class="minus"></i></button><button type="button" aria-label="Stay with the one you look at" title="Stay with the one you look at" aria-pressed="false"><i class="wing"></i></button><button type="button" aria-label="The whole sky" title="The whole sky. Or a double click"><i class="whole"></i></button></div></div>
+            <div class="sky-box"><canvas id="arena" tabindex="0" role="img" aria-label="The match, seen from above. Choose an animal to look inside its head, or go from bird to bird with the up and down keys."></canvas><div id="sky-tools" class="sky-tools" role="group" aria-label="The view"><button type="button" aria-label="Closer" title="Closer. Or Ctrl and the wheel, or two fingers"><i class="plus"></i></button><button type="button" aria-label="Further away" title="Further away"><i class="minus"></i></button><button type="button" aria-label="Stay with the one you look at" title="Stay with the one you look at" aria-pressed="false"><i class="wing"></i></button><button type="button" aria-label="The whole sky" title="The whole sky. Or a double click"><i class="whole"></i></button></div>
+              <div id="flight" class="flight" hidden>
+                <div class="before"><h3>You are the falcon</h3><p id="flight-how"></p><p class="note">Single birds are easier than groups. You have one minute.</p><button id="take-off" class="b main" type="button">Take off</button></div>
+                <div class="after">
+                  <p class="sum"><b id="flight-score">0</b><span><span id="flight-birds">birds</span> in one minute<br /><small id="flight-best"></small></span></p>
+                  <ol id="flight-ladder" class="ladder"></ol>
+                  <p id="flight-say" class="note" role="status"></p>
+                  <div class="bar"><button id="fly-again" class="b main" type="button">Fly again</button><button id="fly-clip" class="b" type="button"><Icon name="film" />Make a clip</button><button id="fly-stop" class="b" type="button">Stop flying</button></div>
+                </div>
+              </div>
+              <div id="reticle" class="reticle" aria-hidden="true" hidden><i></i></div>
+              <dialog id="clip" class="clip" aria-labelledby="clip-title">
+                <div class="row"><h2 id="clip-title">Your clip</h2><fieldset class="switch"><legend class="sr">Which part</legend><label><input type="radio" name="clip-part" value="best" checked />Best 12 seconds</label><label><input type="radio" name="clip-part" value="last" />Last 12 seconds</label><label><input type="radio" name="clip-part" value="all" />All of it, fast</label></fieldset></div>
+                <div class="frame"><video id="clip-film" muted loop playsinline tabindex="-1"></video><i aria-hidden="true"></i></div>
+                <p id="clip-say" class="note" role="status"></p>
+                <div class="bar"><a id="clip-save" class="b main" role="button">Save the video</a><button id="clip-share" class="b" type="button" hidden>Share</button><button id="clip-close" class="b" type="button">Close</button></div>
+              </dialog>
+            </div>
             <div class="past-bar">
               <button id="last-catch" class="b" type="button">Last catch</button>
               <div class="time"><canvas id="timeline" aria-hidden="true"></canvas><input id="time" type="range" step="1" aria-label="Moment of the match" /></div>
@@ -200,7 +224,7 @@ const views = [["match", "Match"], ["models", "Models"], ["leaderboard", "Leader
             <section><div class="head"><h3>Birds caught a minute, in practice</h3><b class="big" id="t-rate" data-fits="188">–</b></div><canvas id="t-curve" class="gym-curve"></canvas></section>
             <section><h3>Where it would stand on the leaderboard</h3><ol id="t-ladder" class="ladder"></ol></section>
             <section><h3>In the matches of the leaderboard</h3><ul id="t-each" class="ladder each"></ul></section>
-            <div class="bar"><button id="t-score" class="b" type="button" disabled>Score it now</button><button id="t-watch" class="b" type="button" disabled>Watch it fly</button><button id="t-compare" class="b" type="button" disabled>What did it learn?</button></div>
+            <div class="bar"><button id="t-score" class="b" type="button" disabled>Score it now</button><button id="t-watch" class="b" type="button" disabled>Watch it fly</button><button id="t-fly" class="b" type="button" disabled>Fly against them</button><button id="t-compare" class="b" type="button" disabled>What did it learn?</button></div>
             <section class="gym-send">
               <h3>Send it in</h3>
               <div id="t-send-easy" class="how">
@@ -312,6 +336,26 @@ caught = sky.step(net(birds), hunter(falcon))`} />
       </section>
     </main>
 
+    <div id="air" class="air">
+      <canvas id="air-sky" aria-hidden="true"></canvas>
+      <canvas id="birds" aria-hidden="true"></canvas>
+      <canvas id="air-paper" aria-hidden="true"></canvas>
+      <canvas id="air-ink" aria-hidden="true"></canvas>
+      <div id="air-top" class="air-top">
+        <button id="to-paper" class="pill" type="button"><Icon name="grid" /><span>Back to paper</span></button>
+        <p class="tally"><b id="air-caught">0</b><span>caught in <span id="air-clock">0:00</span><small id="air-who"></small></span></p>
+        <div class="acts">
+          <button id="air-fly" class="pill" type="button"><Icon name="bird" /><span data-fits={"Fly it yourself\nStop flying"}>Fly it yourself</span></button>
+          <button id="air-clip" class="pill" type="button"><Icon name="film" /><span>Make a clip</span></button>
+        </div>
+        <div class="sky-acts">
+          <button id="air-pause" class="round" type="button" aria-label="Pause" title="Pause or go on. Or the space bar"><svg class="icon" aria-hidden="true"><use href="/icons.svg#pause"></use></svg></button>
+          <button id="hours-button" class="round" type="button" aria-expanded="false" aria-controls="hours" aria-label="Time of day and moon" title="Time of day and moon" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="way" d="M3 18a9 9 0 0 1 18 0" /><path class="ground" d="M1 18h22" /><path class="body" /></svg></button>
+          <button id="air-theme" class="round theme" type="button" aria-label="Switch between light and dark theme"><Icon name="sun" class="sun" /><Icon name="moon" class="moon" /></button>
+        </div>
+      </div>
+      <Hours />
+    </div>
     <script>
       import { startLab } from "../../../scripts/lab"
       import { showLoading } from "../../../scripts/loading"

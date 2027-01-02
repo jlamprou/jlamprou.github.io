@@ -5,10 +5,12 @@ import { handStamper, Stamps } from "./stamps"
 // The birds of one picture: the list, and the sheet they are on if it is a new one
 export type Birds = Pick<Stamps, "count" | "width" | "height" | "veil" | "gold" | "corner" | "span" | "pose"> & { data: Float32Array<ArrayBuffer>; sheet?: ImageBitmap }
 export type Ask = { canvas?: OffscreenCanvas; world?: Partial<World>; memory?: Memory; birds?: Birds; none?: boolean
+  still?: boolean // the sky without birds, as a picture
   early?: boolean } // whether the birds are needed as pictures too, because the sky cannot be drawn yet
 export type Told = {
   able?: boolean; staged?: View; told?: View; none?: true; ready?: true; lost?: true; hold?: boolean; sharp?: number; picture?: Parameters<Host["picture"]>[0]
   birds?: ImageBitmap // painted early
+  still?: ImageBitmap | null
   back?: Float32Array<ArrayBuffer> // a list of birds that has been drawn, to be filled again
 }
 const tell = postMessage as (m: Told, move?: Transferable[]) => void
@@ -43,9 +45,10 @@ const host: Host = {
   staged: (view) => tell({ staged: view }), told: (view) => { rise = view.rise; tell({ told: view }) }, none: () => tell({ none: true }), ready: () => tell({ ready: true }), lost: () => tell({ lost: true }),
   sharp: (sharp) => tell({ sharp }), picture: (picture) => tell({ picture }),
 }
-addEventListener("message", ({ data: { canvas, world, memory, birds, none, early: also } }: MessageEvent<Ask>) => {
+addEventListener("message", ({ data: { canvas, world, memory, birds, none, still, early: also } }: MessageEvent<Ask>) => {
   if (canvas) { paused = world!.paused!; painter = paintSky(canvas, world as World, host, memory!) } else if (world) { paused = world.paused ?? paused; painter!.change(world) }
   early = also ?? early
+  if (still) void Promise.resolve(painter?.still()).catch(() => undefined).then((got) => tell({ still: got ?? null }, got ? [got] : []))
   if (none) host.fly = undefined // nobody flies: the sky goes on by itself
   if (birds) {
     // A sheet must not get lost when newer birds come before these are drawn

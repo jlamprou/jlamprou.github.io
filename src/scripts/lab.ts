@@ -4,7 +4,9 @@ import { RULES, places, type Pilot, type Result, type Side } from "../bench/play
 import type { Ask, Flyer, Moment, Painted, Task, Told } from "./lab-worker"
 import { $, C, chart, clamp, colours, columns, dart, dial, dots, el, lines, mean, repaint, says, sheet, write } from "./lab-draw"
 import { startBoard, type Board } from "./lab-board"
-import { camera } from "./lab-camera"
+import { camera, finest } from "./lab-camera"
+import { LARGE, spot, unspot, type Moment as Seen, type Place } from "./lab-feathers"
+import { MINUTE, startFly, YOU, type Rival } from "./lab-fly"
 import { picture, type Film } from "./lab-film"
 import { dropdown } from "./lab-pick"
 import { startGlide } from "./glide"
@@ -14,7 +16,7 @@ import { PARTS, answer, flier, rule } from "./lab-study"
 
 // Flock Lab: any two models in one sky, what goes on inside them, and the leaderboard
 const REPO = "jlamprou/flock-benchmark", LIVE = `https://raw.githubusercontent.com/${REPO}/main/`, HERE = "/bench/"
-type Chosen = { id: string; name: string; pilot: Pilot; flyer: Flyer; mark?: number; trained?: boolean }
+type Chosen = { id: string; name: string; pilot: Pilot; flyer: Flyer; mark?: number; trained?: boolean; human?: boolean }
 const MINE = "_own" // no folder on the leaderboard can have this name
 const SIDES: Side[] = ["prey", "predator"], STEP = DT * SUBSTEPS
 const NONE: Chosen = { id: "", name: "", pilot: { act: () => [] }, flyer: {} } // somebody that only the code of a visitor knows
@@ -40,6 +42,7 @@ async function lab(board: Board, live: boolean) {
   // ---- Choosing who flies
   async function choose(side: Side, id: string): Promise<Chosen> {
     if (id === MINE && own[side]) return own[side]!
+    if (id === YOU && side === "predator") return you
     if (Object.hasOwn(RULES[side], id)) {
       return { id, name: id, pilot: rule(side, id), flyer: { rule: id } }
     }
@@ -52,6 +55,7 @@ async function lab(board: Board, live: boolean) {
   function fill(menu: HTMLSelectElement, side: Side, was?: string) {
     menu.replaceChildren()
     const group = (label: string, all: [string, string, string?, string?][]) => { if (!all.length) return; const g = document.createElement("optgroup"); g.label = label; for (const [v, t, by, score] of all) { const o = new Option(t, v); if (by) o.dataset.by = by; if (score) o.dataset.score = score; g.append(o) } menu.append(g) }
+    if (side === "predator" && menu === menus.predator) group("Fly it yourself", [[YOU, "You", "for one minute"]])
     if (own[side]) group("Yours", [[MINE, own[side]!.name, own[side]!.trained ? "trained here" : "your file"]])
     for (const g of ["Leaderboard", "Built in"]) group(g, everybody(side).filter((e) => e.group === g).map((e) => [e.id, e.name, e.by, e.score]))
     if (was) menu.value = was
@@ -59,7 +63,7 @@ async function lab(board: Board, live: boolean) {
   const list = (side: Side) => fill(menus[side], side, home()?.[side].id)
   const problem = (text: string) => { if (/fetch|load failed|network/i.test(text)) text = "Something did not load. Please check your connection and try again."; $("problem").textContent = text; $("problem").hidden = !text }
   async function use(side: Side, id: string) {
-    const turn = ++asks[side], had = home()[side], put = (c: Chosen) => { menus[side].value = c.id; if (away) { away.sides = { ...away.sides, [side]: c }; away.stale = true; return } sides[side] = c; recast(); restart() }
+    const turn = ++asks[side], had = home()[side], put = (c: Chosen) => { menus[side].value = c.id; if (side === "predator" && !c.human) copilot = c.id; if (away) { away.sides = { ...away.sides, [side]: c }; away.stale = true; return } sides[side] = c; recast(); restart() }
     try { problem(""); const got = await choose(side, id); if (turn === asks[side]) put(got) } catch (e) { if (turn !== asks[side]) return; problem((e as Error).message); put(had) }
   }
   const home = () => (away ? away.sides : sides)
@@ -158,6 +162,10 @@ async function lab(board: Board, live: boolean) {
     record([])
     seek(0)
     forget()
+    fly.reset(!away && !!sides.predator.human)
+    for (const id of ["fly", "air-fly"]) says($(id).querySelector("span")!, sides.predator.human ? "Stop flying" : "Fly it yourself")
+    $<HTMLButtonElement>("measure").disabled = !!sides.predator.human
+    if (sides.predator.human && !away) { play(false); eye.whole(); tellFuture() }
     if (away) { round++; think(); stale = true; return }
     const q = new URLSearchParams()
     for (const s of SIDES) if (sides[s].id !== MINE) q.set(s, sides[s].id)
@@ -175,6 +183,7 @@ async function lab(board: Board, live: boolean) {
     else if (reel && at === end()) { roll(); return }
     else if (at < end()) { seek(at + 1); if (at === until) { until = -1; play(false); says("moment", "The moment before the catch. Look at what its head was busy with.") } return }
     if (reel) return
+    if (!away && fly.still()) { play(false); return } // before the start, and after the minute
     const had = arena.dives, caught = arena.step(sides.prey.pilot.act(arena.preyObs, arena.n), sides.predator.pilot.act(arena.predatorObs, 1)), step = end() + 1, t = arena.time
     if (arena.dives > had) dives.push({ step, t, n: 0 })
     if (caught.length && dives.length && arena.falcon.wait > rules.diveWait - 0.45) dives.at(-1)!.n += caught.length
@@ -223,7 +232,7 @@ async function lab(board: Board, live: boolean) {
   let view: [number, number, number] | undefined
   function think() {
     const side = follow, { pilot } = sides[side]
-    if (sides[side] === NONE) { read = { say: [0, 0, 0], who: [] }; story.clear(); keen.clear(); from_ = at; more = false; return }
+    if (closed(side)) { read = { say: [0, 0, 0], who: [] }; story.clear(); keen.clear(); from_ = at; more = false; return }
     const w = width(side), obs = sees(scene, side, chosen).slice(), parts = PARTS[side]
     const others = Array.from(side === "prey" ? scene.near.subarray(chosen * NEAR, (chosen + 1) * NEAR) : scene.watched), slot = side === "prey" ? 4 : FACTS, from = side === "prey" ? 10 : OWN
     const all = new Float32Array((1 + others.length) * w)
@@ -272,7 +281,7 @@ async function lab(board: Board, live: boolean) {
   }
   const targets = () => [...keen].map(([i, share]) => ({ i, share })).filter((x) => x.share > 0.03).sort((a, b) => b.share - a.share).slice(0, 3)
   // Only the code of the visitor knows the physics of a world of their own, and models that are nowhere else
-  const foretold = () => !reel?.film.about.own && SIDES.every((s) => sides[s] !== NONE)
+  const closed = (s: Side) => sides[s] === NONE || !!sides[s].human, foretold = () => !reel?.film.about.own && !SIDES.some(closed)
   function foresee() {
     const s = shot(at), now = { round, rules: { ...rules }, pos: s.pos, vel: s.vel, falcon: s.falcon }
     if (paint.value === "drive" && !painting && sides.prey !== NONE) { painting = true; seer!.postMessage({ paint: now satisfies Moment }) }
@@ -308,11 +317,13 @@ async function lab(board: Board, live: boolean) {
   // ---- Drawing
   const sky = $<HTMLCanvasElement>("arena"), layer = (id: string) => $<HTMLInputElement>(id).checked
   const eye = camera(sky, $("sky-tools"), () => (calm = 0))
+  let sight: Place = { x: 0, y: 0, u: 1, turn: 0 } // where the world is in it
   function drawSky(part: number, dt: number) {
     const { g, w, h } = sheet(sky, 1), { width: W, height: H } = rules, { pos, vel, n, falcon: f } = scene
     const place = (i: number): [number, number] => (lost.has(i) ? [pos[i * 2], pos[i * 2 + 1]] : [old[i * 2] + (pos[i * 2] - old[i * 2]) * part, old[i * 2 + 1] + (pos[i * 2 + 1] - old[i * 2 + 1]) * part]), fal: [number, number] = [before.x + (f.x - before.x) * part, before.y + (f.y - before.y) * part]
     const look_ = eye.aim(w, h, W, H, dt, follow === "prey" ? place(chosen) : fal), { u: zoom, X, Y } = look_, spot = (i: number): [number, number] => { const [x, y] = place(i); return [X(x), Y(y)] }, [fx, fy] = [X(fal[0]), Y(fal[1])]
     eye.ground(g, look_, W, H)
+    sight = { x: X(0), y: Y(0), u: zoom, turn: 0 }
     // What else is in this world
     g.strokeStyle = C.soft; g.lineWidth = 2; g.fillStyle = C.rule
     for (const [kind, ...v] of shot(at)?.shapes ?? []) { const p = v.map(Number); g.beginPath(); if (kind === "circle") { g.arc(X(p[0]), Y(p[1]), Math.max(1, Math.abs(p[2]) * zoom), 0, 7); g.fill() } else { g.moveTo(X(p[0]), Y(p[1])); g.lineTo(X(p[2]), Y(p[3])) } g.stroke() }
@@ -328,13 +339,14 @@ async function lab(board: Board, live: boolean) {
     const [cx, cy] = follow === "prey" ? spot(chosen) : [fx, fy]
     // Whom the followed one attends to: the thicker the line, the more it matters
     g.strokeStyle = C.ink
-    for (const o of read.who) if (o.i >= 0 && o.share > 0.03) { g.globalAlpha = 0.3 + 0.6 * Math.min(1, o.share * 2); g.lineWidth = 1 + 6 * o.share; g.beginPath(); g.moveTo(cx, cy); g.lineTo(...spot(o.i)); g.stroke() }
+    const busy_ = fly.state === "up" // whoever flies needs to see the birds
+    if (!busy_) for (const o of read.who) if (o.i >= 0 && o.share > 0.03) { g.globalAlpha = 0.3 + 0.6 * Math.min(1, o.share * 2); g.lineWidth = 1 + 6 * o.share; g.beginPath(); g.moveTo(cx, cy); g.lineTo(...spot(o.i)); g.stroke() }
     g.globalAlpha = 1
-    if (follow === "prey") { g.setLineDash([3, 5]); g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, rules.sight * zoom, 0, 7); g.stroke(); g.setLineDash([]) }
-    const size = clamp(0.034 * zoom, 4, 12), way = (i: number) => Math.atan2(vel[i * 2 + 1], vel[i * 2])
-    ;[C.ink, C.red, C.blue].forEach((c, k) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n; i++) if ((kind[i] ?? 0) === k) dart(g, ...spot(i), way(i), size); g.fill() })
-    g.fillStyle = C.red; g.strokeStyle = C.sheet; g.lineWidth = 3; g.beginPath(); dart(g, fx, fy, Math.atan2(f.vy, f.vx), size * (f.dive > 0 ? 2.7 : 2.3)); g.stroke(); g.fill()
-    g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, size * (follow === "prey" ? 2 : 3), 0, 7); g.stroke()
+    if (follow === "prey" && !busy_) { g.setLineDash([3, 5]); g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, rules.sight * zoom, 0, 7); g.stroke(); g.setLineDash([]) }
+    const size = clamp(0.034 * zoom, 4, 12), { bird, falcon } = sides.predator.human && !away ? LARGE : { bird: 1, falcon: 1 }, way = (i: number) => Math.atan2(vel[i * 2 + 1], vel[i * 2])
+    ;[C.ink, C.red, C.blue].forEach((c, k) => { g.fillStyle = c; g.beginPath(); for (let i = 0; i < n; i++) if ((kind[i] ?? 0) === k) dart(g, ...spot(i), way(i), size * bird); g.fill() })
+    g.fillStyle = C.red; g.strokeStyle = C.sheet; g.lineWidth = 3; g.beginPath(); dart(g, fx, fy, Math.atan2(f.vy, f.vx), size * (f.dive > 0 ? 2.7 : 2.3) * falcon); g.stroke(); g.fill()
+    g.strokeStyle = C.ink; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, size * (follow === "prey" ? 2 * bird : 3 * falcon), 0, 7); g.stroke()
     // The birds the falcon is after, first to third. At an edge of the picture the number goes to the other side
     const off = size * 2.4, right = Math.min(X(W), w - 2) - off - 10, top = Math.max(Y(H), 2) + off + 10
     if (follow === "predator") targets().forEach((o, k) => { const [x, y] = spot(o.i); g.lineWidth = 2; g.beginPath(); g.arc(x, y, size * 1.7, 0, 7); g.stroke(); badge(g, x > right ? x - off : x + off, y < top ? y + off : y - off, k + 1, 9) })
@@ -384,7 +396,7 @@ async function lab(board: Board, live: boolean) {
           if (!f.caught) { g.fillStyle = c; g.beginPath(); dart(g, X(last[0]), Y(last[1]), Math.atan2(last[1] - prev[1], last[0] - prev[0]), size * 0.8); g.fill() }
         }
       }
-      if (!foretold()) { const all = reel?.film.about.own ? ["This world has its own physics:", "only your code knows what comes next"] : ["Only your code knows", "how the other side flies"]; g.fillStyle = C.sheet; g.globalAlpha = 0.85; g.fillRect(0, h - 40, w, 40); g.globalAlpha = 1; all.forEach((s, k) => write(g, s, w / 2, h - 23 + k * 16, "center", C.ink, 13, 600)) }
+      if (!foretold()) { const all = reel?.film.about.own ? ["This world has its own physics:", "only your code knows what comes next"] : sides.predator.human ? ["Nobody can tell what comes next:", "only you know where you will fly"] : ["Only your code knows", "how the other side flies"]; g.fillStyle = C.sheet; g.globalAlpha = 0.85; g.fillRect(0, h - 40, w, 40); g.globalAlpha = 1; all.forEach((s, k) => write(g, s, w / 2, h - 23 + k * 16, "center", C.ink, 13, 600)) }
       const f = scene.falcon
       g.strokeStyle = C.sheet; g.lineWidth = 3; g.fillStyle = C.red; g.beginPath(); dart(g, X(fal[0]), Y(fal[1]), Math.atan2(f.vy, f.vx), size * 2.1); g.stroke(); g.fill()
       if (side === "prey") { g.fillStyle = C.ink; g.beginPath(); dart(g, X(mine[0]), Y(mine[1]), Math.atan2(scene.vel[chosen * 2 + 1], scene.vel[chosen * 2]), size * 1.5); g.stroke(); g.fill() }
@@ -417,7 +429,7 @@ async function lab(board: Board, live: boolean) {
     // Two lines, whatever there is to say, so that what is below stays where it is
     const pace = b > 0.3 ? "speeding up" : b < -0.3 ? "slowing down" : "", because = why && (Math.abs(a) >= 0.12 || pace) ? why : "", more = [pace, because && `mostly ${because}`].filter(Boolean).join(", ")
     const [first_, second] = follow === "prey" ? [turn, more] : f.dive > 0 ? ["Diving now", ""] : f.wait > 0.05 ? ["Following bird 1", `It can dive again in ${f.wait.toFixed(1)} s`] : ["Ready to dive", `${Math.round(d * 100)}% sure`]
-    if (sides[follow] === NONE) { says("says", "Only your code knows"); says("says-why", "what this one thinks."); return }
+    if (closed(follow)) { says("says", sides[follow].human ? "Only you know" : "Only your code knows"); says("says-why", "what this one thinks."); return }
     says("says", first_); says("says-why", second && second[0].toUpperCase() + second.slice(1))
   }
   // Birds: a tug of war between left and right. The falcon: which birds it is after
@@ -437,7 +449,7 @@ async function lab(board: Board, live: boolean) {
   }
   const usual = () => (world.value === "Official" ? board.prey.find((e) => e.id === sides.prey.id)?.everyone[sides.predator.id] : undefined), secs = (v: number) => `${Math.round(v)} s`
   function drawCharts() {
-    const now = scene.time, till = catches.filter((c) => c.step <= at)
+    const now = scene.time + 1e-6, till = catches.filter((c) => c.step <= at)
     says("clock", `${Math.floor(now / 60)}:${String(Math.floor(now % 60)).padStart(2, "0")}`)
     says("caught", String(till.length))
     if (away) return // the training has charts of its own
@@ -514,11 +526,15 @@ async function lab(board: Board, live: boolean) {
     if (document.hidden || (!away && $("view-match").hidden)) return
     if (owing && now - casted > 2500) cast()
     if (running) {
-      owed += (dt * (until > 0 ? Math.min(0.5, speed) : speed)) / STEP
+      owed += (dt * (fly.state === "up" ? 1 : until > 0 ? Math.min(0.5, speed) : speed)) / STEP
       const t = performance.now()
       while (owed >= 1 && running) { advance(); owed--; if (performance.now() - t > 24) { owed = Math.min(owed, 0.99); break } }
     }
     if (redo) restart()
+    const caught = () => { let n = catches.length; while (n && catches[n - 1].step > at) n--; return n }
+    fly.tick(scene.time, caught())
+    if (air?.on) { air.frame(now); tellAir(scene.time, caught()) }
+    if (covered) { stale = true; return } // nobody sees the page
     if (running || stale) calm = 0
     if ((running && now - thought > 100) || stale) { thought = now; think(); drawReasons(); drawCharts(); drawTime() }
     if (now - surveyed > 200 && (running || !settled) || stale) { surveyed = now; settled = !!foresee(); drivers() }
@@ -529,12 +545,114 @@ async function lab(board: Board, live: boolean) {
     drawFuture(running ? Math.min(1, owed) : 1)
   }
 
+  // ---- Any moment of the match, also between two decisions: for the sky of the website, and for clips
+  function moment(step: number): Seen {
+    const b = clamp(Math.ceil(step), first, end()), a = scenes.includes(b) ? b : Math.max(first, b - 1), part = a === b ? 1 : clamp(step - a, 0, 1), p = shot(a), q = shot(b), n = q.pos.length / 2, pos = new Float32Array(n * 2), vel = new Float32Array(n * 2), come = new Set(q.caught), world = q.rules ?? rules
+    for (let i = 0; i < n; i++) for (let k = i * 2; k < i * 2 + 2; k++) { const t = come.has(i) ? 1 : part; pos[k] = p.pos[k] + (q.pos[k] - p.pos[k]) * t; vel[k] = p.vel[k] + (q.vel[k] - p.vel[k]) * t }
+    const fresh = new Map<number, number>()
+    for (let s = b; s > Math.max(first, b - 10); s--) for (const i of shot(s).caught) if (!fresh.has(i)) fresh.set(i, Math.max(0, step - s + 1) * STEP)
+    const gone: Seen["caught"] = []
+    for (let k = catches.length - 1; k >= 0; k--) { const c = catches[k], age = (step - c.step + 0.5) * STEP; if (c.step > b || age < 0) continue; if (age > 1.5) break; if (c.step > first) { const { vx, vy } = shot(c.step).falcon; gone.push({ x: c.x, y: c.y, way: Math.atan2(vy, vx), age, i: c.i + c.step }) } }
+    // A smooth line through where the falcon was
+    const at_ = (s: number) => shot(clamp(s, Math.max(first, a - 12), b)).falcon, trail: [number, number][] = []
+    for (let s = Math.max(Math.max(first, begins()), step - 9); s < step; s += 1 / 3) { const k = Math.floor(s), t = s - k, [o, l, m, r] = [k - 1, k, k + 1, k + 2].map(at_), curve = (c: "x" | "y") => 0.5 * (2 * l[c] + (m[c] - o[c]) * t + (2 * o[c] - 5 * l[c] + 4 * m[c] - r[c]) * t * t + (3 * l[c] - o[c] - 3 * m[c] + r[c]) * t * t * t); trail.push([curve("x"), curve("y")]) }
+    const f = p.falcon, h = q.falcon, line = (c: "x" | "y" | "vx" | "vy") => f[c] + (h[c] - f[c]) * part
+    return { n, width: world.width, height: world.height, pos, vel, fresh, trail, caught: gone, falcon: { x: line("x"), y: line("y"), vx: line("vx"), vy: line("vy"), dive: h.dive > 0 } }
+  }
+  const shown = () => (running && at > first ? at - 1 + Math.min(1, owed) : at), nowSeen = () => ({ ...moment(shown()), kind })
+
+  // ---- The same match in the sky of the website. It is only loaded when somebody wants to see it
+  let air: import("./lab-sky").Air | undefined, loading: Promise<import("./lab-sky").Air> | undefined, covered = false
+  const others = [document.querySelector<HTMLElement>(".lab-top")!, $("lab")], onPaper = (): Place => { const r = sky.getBoundingClientRect(); return { ...sight, x: sight.x + r.left, y: sight.y + r.top } }
+  const getAir = () => (loading ??= import("./lab-sky").then(({ startAir }) => (air = startAir({
+    moment: nowSeen,
+    paper() { const r = sky.getBoundingClientRect(); return { place: onPaper(), edge: [r.left, r.top, r.right, r.bottom], fine: finest(sight.u) } },
+    mine: () => !!sides.predator.human,
+    left(on) { covered = on; document.documentElement.classList.toggle("aloft", on); for (const o of others) o.inert = on; if (!on) { stale = true; calm = 0; drawSky(running ? Math.min(1, owed) : 1, 0) } },
+  }))).catch((e) => { loading = undefined; throw e }))
+  let told_ = ""
+  function tellAir(time: number, n: number) {
+    const s = Math.floor(time + 1e-6), who = `${sides.predator.name} against ${sides.prey.name}`, key = `${n} ${s} ${who}`
+    if (key === told_) return
+    if (told_ && n > parseInt(told_)) { const b = $("air-caught"); b.classList.remove("hit"); void b.offsetWidth; b.classList.add("hit") }
+    told_ = key
+    says("air-who", who); says("air-caught", String(n)); says("air-clock", `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`)
+  }
+  // What belongs to the one who flies goes with them
+  const flight = [$("flight"), $("reticle"), $("clip")], box = sky.parentElement!
+  async function lift(up: boolean) {
+    const was = running && fly.state === "up", button = $<HTMLButtonElement>("to-sky")
+    try {
+      button.classList.add("busy")
+      const a = await getAir()
+      if (a.on === up || a.busy) return
+      if (up) await a.begin()
+      if (was) play(false) // a minute is a minute
+      told_ = ""
+      says("air-who", `${sides.predator.name} against ${sides.prey.name}`)
+      $("flight").classList.add("aside")
+      if (!up) box.append(...flight)
+      await (up ? a.open() : a.close())
+      if (up) $("air").append(...flight)
+      $("flight").classList.remove("aside")
+      if (was) play(true)
+      ;(up ? $("to-paper") : button).focus({ preventScroll: true })
+    } catch (e) { problem((e as Error).message) } finally { button.classList.remove("busy") }
+  }
+  const toSky = $("to-sky")
+  for (const k of ["pointerenter", "focus"]) toSky.addEventListener(k, () => void getAir().then((a) => a.begin()).catch(() => {}), { once: true })
+  toSky.addEventListener("click", () => lift(true)); $("to-paper").addEventListener("click", () => lift(false))
+  $("air-theme").addEventListener("click", () => $("header-theme-button").click())
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && air?.on && !e.defaultPrevented && $("hours").hidden && !$<HTMLDialogElement>("clip").open) void lift(false) })
+
+  // ---- A visitor as the falcon
+  let copilot = "champion" // who flies when they stop
+  const fly = startFly({
+    here: () => !away && !$("view-match").hidden, arena: sky, air: $("air"), at: (x, y) => unspot(air?.on ? air.place() : onPaper(), x, y), falcon: () => arena.falcon, high: () => { const p = air?.on ? air.place() : onPaper(); return spot(p, arena.falcon.x, arena.falcon.y)[1] < p.y }, wait: () => rules.diveWait,
+    go: () => { says("moment", ""); play(true) }, again: () => { seed++; restart() }, stop: () => void use("predator", copilot), clip: () => clip(),
+    who: () => `${sides.prey.id === MINE ? `my ${sides.prey.name}` : sides.prey.id}, ${world.value || "own world"}`, rivals,
+  })
+  const you: Chosen = { id: YOU, name: "You", pilot: fly.pilot, flyer: {}, human: true }, flown = new Map<string, Rival[]>()
+  // The leaderboard knows how its falcons do against its birds. Against others they fly now, four matches each
+  function rivals(tell: (all: Rival[]) => void) {
+    const known = world.value === "Official" && board.prey.find((e) => e.id === sides.prey.id)?.everyone, { prey } = sides, mine = round
+    if (known) { tell(board.predator.filter((e) => known[e.id] !== undefined).map((e) => ({ name: e.name, v: known[e.id] }))); return }
+    const key = `${prey.id} ${prey.name} ${prey.mark ?? ""} ${JSON.stringify(rules)}`, had = flown.get(key), all: Rival[] = had ?? board.predator.slice(0, 4).map((e) => ({ name: e.name }))
+    tell(all)
+    if (had) return
+    void (async () => {
+      for (const [k, e] of board.predator.slice(0, 4).entries()) {
+        const foe = await choose("predator", e.id), r = await measure(seeds.slice(0, 4).map((seed) => ({ rules: { ...rules }, seed, seconds: MINUTE, prey: prey.flyer, predator: foe.flyer })), () => {})
+        if (round !== mine) return
+        all[k].v = mean(r.map((x) => x.catches)); tell(all)
+      }
+      flown.set(key, all)
+    })().catch(() => { if (round === mine) tell(all.filter((r) => r.v !== undefined)) })
+  }
+  const toFly = async () => { if (sides.predator.human) { await use("predator", copilot); play(true) } else await use("predator", YOU) }
+  for (const id of ["fly", "air-fly"]) $(id).addEventListener("click", () => void toFly())
+
+  // ---- A clip to keep or to share
+  let clips: ReturnType<typeof import("./lab-clip").startClip> | undefined, resume = false
+  async function clip() {
+    if (tape.length < 20) { says("moment", "There is nothing to see yet. Let them fly for a few seconds."); return }
+    resume = running && fly.state !== "over"
+    play(false)
+    try {
+      clips ??= (await import("./lab-clip")).startClip(() => ({
+        from: Math.max(first, begins()), till: end(), catches: [...catches], moment, time: (s) => shot(clamp(Math.round(s), first, end())).time, names: [sides.predator.name, sides.prey.name], mine: !!sides.predator.human, sky: air?.on ? air.photo : undefined,
+      }), () => { if (resume) play(true) })
+      clips.open()
+    } catch (e) { problem((e as Error).message) }
+  }
+  for (const id of ["to-clip", "air-clip"]) $(id).addEventListener("click", () => void clip())
+
   // ---- Controls
-  const pause = $("pause"), anew = $<HTMLButtonElement>("again"), ANEW = anew.title, play = (on: boolean) => { if (running !== on) stale = true; running = on; if (!on) owed = 0; pause.querySelector("use")!.setAttribute("href", `/icons.svg#${on ? "pause" : "play"}`); pause.setAttribute("aria-label", on ? "Pause" : "Play") }
+  const pause = $("pause"), anew = $<HTMLButtonElement>("again"), ANEW = anew.title, play = (on: boolean) => { if (running !== on) stale = true; running = on; if (!on) owed = 0; for (const b of [pause, $("air-pause")]) { b.querySelector("use")!.setAttribute("href", `/icons.svg#${on ? "pause" : "play"}`); b.setAttribute("aria-label", on ? "Pause" : "Play") } }
   // Next to a training, these buttons only hold what is watched. Whoever presses them should know
   const STILL = "The match stands still. The training goes on.", still = () => says("moment", away && learns && !running ? STILL : ""), step = () => { looping = false; play(false); until = -1; still(); advance(); stale = true }
   let learns = false
-  pause.addEventListener("click", () => { play(!running); still() })
+  for (const b of [pause, $("air-pause")]) b.addEventListener("click", () => { play(!running); still() })
   $("one").addEventListener("click", step)
   anew.addEventListener("click", () => { seed++; restart(); play(true) })
   document.querySelectorAll<HTMLInputElement>("[name=paint]").forEach((x) => { if (x.checked) paint.value = x.value; x.addEventListener("change", () => { paint.value = x.value; legend = ""; stale = true }) })
@@ -556,6 +674,7 @@ async function lab(board: Board, live: boolean) {
   const stage = document.querySelector<HTMLElement>(".stage")!, inside = document.querySelector<HTMLElement>(".inside")!, bench = document.querySelector<HTMLElement>(".bench")!
   function lend(on: boolean) {
     if (on === !!away) return
+    stage.classList.toggle("lent", on)
     if (on) {
       const was = { seed, running, arena, ghost, spare, tape, catches, dives, looks, first, at, scene, chosen, follow, until, old, before, lost }, r = { ...rules }
       away = { sides, stale: false, back() { ({ seed, running, arena, ghost, spare, tape, catches, dives, looks, first, at, scene, chosen, follow, until, old, before, lost } = was); Object.assign(rules, r); scenes = []; reel = coming = undefined; looping = false } }
@@ -569,7 +688,7 @@ async function lab(board: Board, live: boolean) {
       bench.prepend(stage, inside)
       heads.forEach((h) => (h.checked = h.value === follow))
       anew.disabled = false; anew.title = ANEW
-      recast(); if (changed) restart(); else { round++; forget(); tellFuture(); think() }
+      recast(); if (changed || sides.predator.human) restart(); else { round++; forget(); tellFuture(); think() }
     }
     eye.whole(); says("moment", ""); play(on || running); legend = ""; stale = true
   }
@@ -640,6 +759,7 @@ async function lab(board: Board, live: boolean) {
     const sent = [...board[side].filter((e) => !e.rule), mine].sort((a, b) => (side === "prey" ? a.score - b.score : b.score - a.score)), each = panel.map((p, k) => ({ name: p.name, v: mean(got.slice(k * seeds.length, (k + 1) * seeds.length).map((r) => r.catches)) }))
     return { ...mine, each, place: places(sent)[sent.indexOf(mine)], of: sent.length }
   }
+  const against = async () => { await use("prey", MINE); await use("predator", YOU); location.hash = "match"; scrollTo(0, 0) }
   const watch = async (side: Side) => { await use(side, MINE); look(side); location.hash = "match"; play(true) }
 
   // ---- The leaderboard
@@ -679,7 +799,7 @@ async function lab(board: Board, live: boolean) {
   // ---- Training, which is only loaded by those who want it
   const link: Lab = {
     known: () => SIDES.flatMap((s) => board[s].filter((e) => !e.rule).map((e) => `${s}/${e.id}`)),
-    nobody: NONE, stage: show_, get, choose, list: everybody, judge, simple, standing, watch, compare: versus, stop: () => halt?.(new Error("Not scored yet")),
+    nobody: NONE, stage: show_, get, choose, list: everybody, judge, simple, standing, watch, fly: against, compare: versus, stop: () => halt?.(new Error("Not scored yet")),
     panel: (side) => board.panel[side].map((id) => ({ id, name: nameOf(side === "prey" ? "predator" : "prey", id) })),
     read(side, bytes) { const model = new Model(bytes); return { pilot: flier(model, side), weights: model.numbers } },
     async take(side, name, bytes, mark, trained) { const me: Chosen = { id: MINE, name, mark, pilot: flier(new Model(bytes), side), flyer: { file: bytes }, trained }; mine_(side, me); if (home()[side].id === MINE) await use(side, MINE); return me },
@@ -697,7 +817,7 @@ async function lab(board: Board, live: boolean) {
   restart()
   look("prey")
   // One thing at a time: the address says which
-  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const code = /^#yours(:|$)/.test(location.hash), at = location.hash.split("?")[0], v = code ? "train" : tabs.find((t) => t.hash === at)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } lend(v === "train"); stale = true; if (v === "leaderboard") ranks.show(location.hash); if (v === "models" && !ready) compared("prey", ...pairOf("prey")); if (v === "train") { if (code && !gym) { $("t-easy").hidden = true; $("t-code").hidden = $("t-ide").hidden = false } train().then((g) => { g?.turn(code || $<HTMLInputElement>("t-own").checked); g?.look() }) } repaint() }
+  const tabs = [...document.querySelectorAll<HTMLAnchorElement>("[data-view]")], turn = () => { const code = /^#yours(:|$)/.test(location.hash), at = location.hash.split("?")[0], v = code ? "train" : tabs.find((t) => t.hash === at)?.dataset.view ?? "match"; for (const t of tabs) { $(`view-${t.dataset.view}`).hidden = t.dataset.view !== v; if (t.dataset.view === v) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current") } if (v !== "match" && fly.state === "up") restart(); lend(v === "train"); stale = true; if (v === "leaderboard") ranks.show(location.hash); if (v === "models" && !ready) compared("prey", ...pairOf("prey")); if (v === "train") { if (code && !gym) { $("t-easy").hidden = true; $("t-code").hidden = $("t-ide").hidden = false } train().then((g) => { g?.turn(code || $<HTMLInputElement>("t-own").checked); g?.look() }) } repaint() }
   addEventListener("hashchange", () => { turn(); scrollTo(0, 0) })
   turn()
   try { if (localStorage.getItem("flock-trained") || JSON.parse(localStorage.getItem("flock-models") ?? "{}").any) train() } catch { /* not allowed to remember */ }

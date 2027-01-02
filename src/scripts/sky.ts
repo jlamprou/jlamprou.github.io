@@ -10,12 +10,19 @@ import { Stamps, VALUES } from "./stamps"
 // of them, and fly asks them for something new. If there is no sky to draw them on, stage says so, and alone sends them off by themselves
 export const scenery: {
   look?: View["look"]; light: [number, number]; rise: number; shown?: boolean; game?: boolean; building?: Promise<void>
+  fixed?: boolean // it has nothing to do with how far the page is scrolled
   stamps: Stamps; stage: Promise<boolean>; fly?: (now: number) => boolean; alone?: () => void
 } = { light: [0.74, 0.76], rise: 0, stamps: new Stamps(), stage: Promise.resolve(false) }
 
 // For birds that have changed while nothing moves
 export let awake = () => {}
 let tell = (_: Partial<World>) => {}
+// The sky as it is now, without its birds
+export let photo = (): Promise<ImageBitmap | undefined> => Promise.resolve(undefined)
+// For a page that only shows its sky now and then
+let resting = false
+const hidden = () => document.hidden || resting
+export const rest = (on: boolean) => { resting = on; tell({ hidden: hidden() }) }
 
 const session = (key: string) => { try { return sessionStorage.getItem(key) } catch { return null } }
 const remember = (key: string, value: string) => { try { sessionStorage.setItem(key, value) } catch { /* the next page finds out by itself */ } }
@@ -43,13 +50,13 @@ export function enterPage() {
 }
 
 const now = () => ({ dark: daylight.dark(), sky: daylight.sky, moment: daylight.moment() })
-const length = () => root.scrollHeight - innerHeight
+const length = () => (scenery.fixed ? 0 : root.scrollHeight - innerHeight), scrolled = () => (scenery.fixed ? 0 : scrollY)
 function size(canvas: HTMLCanvasElement) { return { width: canvas.clientWidth, height: canvas.clientHeight, ratio: devicePixelRatio, screen: innerHeight, aspect: innerWidth / innerHeight } }
 // Everything the painter knows about the page, and every change of it
 function follow(canvas: () => HTMLCanvasElement, change: (next: Partial<World>) => void): World {
   addEventListener("resize", () => change({ ...size(canvas()), down: length() }))
-  addEventListener("scroll", () => change({ scroll: scrollY }), { passive: true })
-  document.addEventListener("visibilitychange", () => change({ hidden: document.hidden }))
+  addEventListener("scroll", () => change({ scroll: scrolled() }), { passive: true })
+  document.addEventListener("visibilitychange", () => change({ hidden: hidden() }))
   quiet.addEventListener("change", () => change({ paused: paused() }))
   new MutationObserver(() => change(now())).observe(root, { attributeFilter: ["class"] })
   document.addEventListener("daylight", () => change(now()))
@@ -58,7 +65,7 @@ function follow(canvas: () => HTMLCanvasElement, change: (next: Partial<World>) 
   long.observe(root)
   long.observe(document.body)
   tell = change
-  return { ...size(canvas()), scroll: scrollY, down: length(), paused: paused(), hidden: document.hidden, game: !!scenery.game, ...now() }
+  return { ...size(canvas()), scroll: scrolled(), down: length(), paused: paused(), hidden: hidden(), game: !!scenery.game, ...now() }
 }
 
 export function startSky(place: HTMLCanvasElement) {
@@ -88,6 +95,7 @@ export function startSky(place: HTMLCanvasElement) {
     }
     const painter = paintSky(canvas, follow(seen, (next) => painter.change(next)), host, memory())
     awake = painter.wake
+    photo = async () => painter.still()
   }
   if (!place.transferControlToOffscreen) return void here()
 
@@ -143,21 +151,25 @@ export function startSky(place: HTMLCanvasElement) {
     }, 700)
   }
   const roll = () => {
-    const on = (!paused() || !!scenery.game) && !document.hidden
+    const on = (!paused() || !!scenery.game) && !hidden()
     if (on && !frame) frame = requestAnimationFrame(loop)
     else if (!on) { cancelAnimationFrame(frame); frame = 0 }
   }
+  let wanted: ((picture?: ImageBitmap) => void)[] = []
+  const pictured = () => new Promise<ImageBitmap | undefined>((done) => { wanted.push(done); ask({ still: true }) })
   painter.onmessage = ({ data }: MessageEvent<Told>) => {
     if (data.back) {
       lists.push(data.back)
       if (late) send()
     }
     else if (data.birds) show(data.birds)
+    else if (data.still !== undefined) wanted.shift()?.(data.still ?? undefined)
     else if (data.told) told(data.told)
     else if (data.able) {
       const off = canvas.transferControlToOffscreen()
       ask({ canvas: off, world: follow(seen, (next) => { ask({ world: next }); roll() }), memory: memory() }, [off])
       awake = send
+      photo = pictured
       roll()
     } else if (data.able === false) { painter.terminate(); here() }
     else if (data.staged) { shared.staged(data.staged); early?.classList.add("on") }

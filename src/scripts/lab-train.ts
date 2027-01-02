@@ -40,6 +40,7 @@ export type Lab = {
   panel(side: Side): { id: string; name: string }[] // whom this side meets on the leaderboard
   standing(box: HTMLElement, side: Side, name: string, score?: number, doing?: string, error?: number): void
   watch(side: Side): void
+  fly(): void // the visitor against their own birds
   compare(side: Side): void
   stop(): void
 }
@@ -244,7 +245,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   ways.forEach((r) => r.addEventListener("change", () => turn_(r.value === "code")))
 
   // ---- Everything on the page that depends on where we are
-  const go = $<HTMLButtonElement>("t-go"), anew = $<HTMLButtonElement>("t-again"), quick = $<HTMLButtonElement>("c-run"), join = $<HTMLButtonElement>("t-join"), after = ["t-watch", "t-compare", "t-score"].map((id) => $<HTMLButtonElement>(id)), title = $<HTMLInputElement>("t-name")
+  const go = $<HTMLButtonElement>("t-go"), anew = $<HTMLButtonElement>("t-again"), quick = $<HTMLButtonElement>("c-run"), join = $<HTMLButtonElement>("t-join"), after = ["t-watch", "t-compare", "t-score", "t-fly"].map((id) => $<HTMLButtonElement>(id)), title = $<HTMLInputElement>("t-name")
   function show() {
     const m = now(), locked = !!busy(), here = !!run && (run.side === side || run.race), more = goesOn(), hand = byHand(), code_ = !!m && hasCode(m), folder = code_ && !m!.live
     kinds.forEach((r) => (r.checked = r.value === side))
@@ -260,6 +261,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
     go.classList.toggle("main", !run); go.disabled = starting || !able || (run ? !here : !!scoring); anew.disabled = !more || locked || !able
     says(quick, run ? "Stop" : "Run"); quick.classList.toggle("main", !run); quick.disabled = go.disabled
     after.forEach((b) => (b.disabled = !m || !!scoring))
+    after[3].hidden = side !== "prey"
     $("t-send-easy").hidden = m?.by === "code"; $("t-send-code").hidden = m?.by !== "code"
     for (const id of ["t-save", "c-folder"]) $<HTMLButtonElement>(id).disabled = !folder || locked
     if (document.activeElement !== title || title.dataset.of !== (m?.id ?? side)) title.value = m?.name ?? usual(side)
@@ -478,6 +480,7 @@ export async function startTrain(lab: Lab): Promise<Gym> {
   quick.addEventListener("click", () => (run ? stop() : start(false, true)))
   title.addEventListener("change", () => { const m = now(), name = title.value.trim(); if (m && name) { m.name = name; shelf.save(m); hand(m).then(show) } })
   after[0].addEventListener("click", () => hand().then(() => lab.watch(side)))
+  after[3].addEventListener("click", () => hand().then(() => lab.fly()))
   after[1].addEventListener("click", () => hand().then(() => lab.compare(side)))
   after[2].addEventListener("click", () => { const m = now(); if (m && !scoring) score(m) })
 

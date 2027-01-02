@@ -24,7 +24,7 @@ Every push to `main` is published by GitHub Actions. Once a day the same workflo
 | `src/scripts/sky.ts`, `sky-paint.ts` | the landscape, drawn with WebGL |
 | `src/scripts/hours.ts` | the strip that moves the time of day and the moon |
 | `src/scripts/hunt.ts`, `hunt-sim.ts` | the game and its birds |
-| `src/scripts/lab*.ts` | Flock Lab: matches (`lab.ts`), the leaderboard (`lab-board.ts`), training (`lab-train.ts`), the code editor (`lab-code.ts`) |
+| `src/scripts/lab*.ts` | Flock Lab: matches (`lab.ts`), the leaderboard (`lab-board.ts`), training (`lab-train.ts`), the code editor (`lab-code.ts`), flying the falcon yourself (`lab-fly.ts`), the match in the sky (`lab-sky.ts`, `lab-paper.ts`, `lab-feathers.ts`), clips (`lab-clip.ts`, `mp4.ts`) |
 | `src/scripts/lab-program.ts`, `py-worker.ts` | training in the browser: the buttons write a `train.py`, and Python runs it, on several cores or on the graphics card |
 | `src/bench/py`, `simd.ts`, `gpu.ts` | what that Python needs: a small version of PyTorch, and the sky |
 | `src/bench/engine.ts`, `onnx.ts`, `play.ts`, `public/bench` | copies from the benchmark; `sh scripts/bench-sync.sh` renews them |

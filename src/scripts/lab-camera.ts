@@ -3,6 +3,8 @@ import { C, clamp, write } from "./lab-draw"
 // smaller squares, and the numbers at its edges say how large it is. It can be zoomed and moved, or stay with somebody
 type Eye = { u: number; X(v: number): number; Y(v: number): number }
 const NEAT = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
+// How far apart the finest lines are, when a unit is this many pixels long
+export function finest(u: number) { let k = 3; while (NEAT[k] * u < 11 && k < NEAT.length - 1) k++; while (NEAT[k] * u > 90 && k > 0) k--; return NEAT[k] }
 export function camera(c: HTMLCanvasElement, tools: HTMLElement, changed: () => void) {
   let zoom = 1, x = 0, y = 0, stays = false, W = 0, H = 0, fits = 1, u = 1, w = 1, h = 1, moved = 0
   const [closer, further, stay, whole] = [...tools.querySelectorAll("button")]
@@ -59,10 +61,7 @@ export function camera(c: HTMLCanvasElement, tools: HTMLElement, changed: () => 
     },
     // The squares, the edges, and the numbers next to them. What is drawn after it stays inside until restore()
     ground(g: CanvasRenderingContext2D, { X, Y }: Eye, width: number, height: number) {
-      let k = 3
-      while (NEAT[k] * u < 11 && k < NEAT.length - 1) k++
-      while (NEAT[k] * u > 90 && k > 0) k--
-      const fine = NEAT[k], l = Math.max(X(-width), 27), r = Math.min(X(width), w - 2), t = Math.max(Y(height), 2), b = Math.min(Y(-height), h - 21), [x0, y1] = at(l, t), [x1, y0] = at(r, b), number = fine * 10
+      const fine = finest(u), l = Math.max(X(-width), 27), r = Math.min(X(width), w - 2), t = Math.max(Y(height), 2), b = Math.min(Y(-height), h - 21), [x0, y1] = at(l, t), [x1, y0] = at(r, b), number = fine * 10
       const each = (from: number, till: number, by: number, f: (v: number) => void) => { for (let i = Math.ceil(from / by - 1e-6); i * by <= till + by * 1e-6; i++) f(i * by) }, neat = (v: number) => String(+v.toFixed(2))
       each(x0, x1, number, (v) => write(g, neat(v), X(v), b + 16, "center", C.soft, 13)); each(y0, y1, number, (v) => write(g, neat(v), l - 7, Y(v) + 4, "right", C.soft, 13))
       // Every line is one pixel wide, and so are those at the edges: the picture ends right behind the last one

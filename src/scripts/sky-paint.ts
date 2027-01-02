@@ -578,12 +578,13 @@ type Canvas = HTMLCanvasElement | OffscreenCanvas
 const blank = (w: number, h: number) => (typeof document === "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h })) as OffscreenCanvas
 
 export function paintSky(canvas: Canvas, world: World, host: Host, memory: Memory) {
-  let change = (_: Partial<World>) => {}, wake = () => {}
-  const start = () => drawSky(canvas, world, host, memory, (c, w) => { change = c; wake = w }, start)
+  let change = (_: Partial<World>) => {}, wake = () => {}, still: Still = () => undefined
+  const start = () => drawSky(canvas, world, host, memory, (c, w, s) => { change = c; wake = w; still = s }, start)
   start()
-  return { change: (next: Partial<World>) => { Object.assign(world, next); change(next) }, wake: () => wake() }
+  return { change: (next: Partial<World>) => { Object.assign(world, next); change(next) }, wake: () => wake(), still: () => still() }
 }
-async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory, listen: (change: (next: Partial<World>) => void, wake: () => void) => void, again: () => void) {
+type Still = () => Promise<ImageBitmap> | undefined // the sky as it is now, without birds
+async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory, listen: (change: (next: Partial<World>) => void, wake: () => void, still: Still) => void, again: () => void) {
   const none = () => host.none()
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false }) as WebGL2RenderingContext | null
   if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) return none()
@@ -859,13 +860,21 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
   }
 
   // What the visitor sees: the sky as it was drawn last, and on it the birds where they are now
-  function show() {
+  function show(birds = true) {
     if (!ready || empty) return
     gl!.useProgram(copy.made)
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null)
     gl!.viewport(0, 0, canvas.width, canvas.height)
     gl!.drawArrays(gl!.TRIANGLES, 0, 3)
-    stamp(host.stamps, view.rise, view.sink)
+    if (birds) stamp(host.stamps, view.rise, view.sink)
+  }
+  // The birds are back before anybody can see that they were gone
+  function still() {
+    if (!ready || empty) return
+    show(false)
+    const taken = createImageBitmap(canvas)
+    show()
+    return taken
   }
 
   // A picture of this sky, for the moment before the next page has drawn its own (see theme.js)
@@ -1009,13 +1018,13 @@ async function drawSky(canvas: Canvas, world: World, host: Host, memory: Memory,
     if (next.width ?? next.height ?? next.ratio) { clearTimeout(later); later = setTimeout(resize, 150) }
     if ("game" in next) grow()
     if (world.paused || "paused" in next || "hidden" in next || "game" in next) wake()
-  }, wake)
+  }, wake, still)
 
   // After a graphics reset everything starts again on the same canvas
   const lost = (e: Event) => {
     e.preventDefault()
     canvas.removeEventListener("webglcontextlost", lost)
-    listen(() => {}, () => {})
+    listen(() => {}, () => {}, () => undefined)
     cancelAnimationFrame(frame)
     frame = -1 // nothing wakes it
     clearTimeout(later)
